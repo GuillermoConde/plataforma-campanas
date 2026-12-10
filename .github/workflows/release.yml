@@ -33,7 +33,7 @@ jobs:
       version: ${{ steps.v.outputs.version }}
       pages_url: ${{ steps.v.outputs.pages_url }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v5
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
       - id: v
@@ -67,7 +67,7 @@ jobs:
     needs: web
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v5
         with: { node-version: '${{ env.NODE_VERSION }}' }
       - uses: actions/setup-java@v5
@@ -104,7 +104,7 @@ jobs:
     needs: web
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v5
         with: { node-version: '${{ env.NODE_VERSION }}' }
       - name: Configurar versión y URL de la app
