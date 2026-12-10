@@ -50,7 +50,7 @@ jobs:
           VITE_MASTER_URL: ${{ vars.MASTER_URL }}
       - uses: actions/upload-artifact@v5
         with: { name: dist, path: dist }
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with: { path: dist }
 
   pages:
