@@ -1,0 +1,65 @@
+rules_version = '2';
+// Reglas de Firestore: aislamiento estricto por campaña.
+// Los "claims" del token los fija el backend (Apps Script / servidor central):
+//   t = campaña (tenantId), n = nivel jerárquico, r = rol, l = id local del usuario,
+//   s = id del superior, z = zonas asignadas, d = acceso al Día "E".
+// uid = "<tenantId>:<idLocal>".
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function autenticado() { return request.auth != null; }
+    function deCampana(t) { return autenticado() && request.auth.token.t == t && request.auth.uid == t + ':' + request.auth.token.l; }
+    function nivel() { return request.auth.token.n; }
+    function textoValido(d) { return d.texto is string && d.texto.size() > 0 && d.texto.size() <= 2000; }
+    function autorEsElUsuario(d) { return d.autorId == request.auth.uid && d.autorNombre is string && d.autorNombre.size() <= 120; }
+
+    // ¿Puede leer el canal?
+    function puedeLeerCanal(c) {
+      return c == 'general'
+        || c == 'nivel_' + string(nivel())
+        || c == 'equipo_' + request.auth.token.l
+        || c == 'equipo_' + request.auth.token.s
+        || (c.matches('^zona_.+') && (nivel() <= 2 || c.replace('^zona_', '') in request.auth.token.z))
+        || (c.matches('^dm_.+__.+') && (c.split('__')[0] == 'dm_' + request.auth.token.l || c.split('__')[1] == request.auth.token.l));
+    }
+    // Comunicados "general": solo coordinación (nivel 1-2).
+    function puedeEscribirCanal(c) { return puedeLeerCanal(c) && (c != 'general' || nivel() <= 2); }
+
+    match /tenants/{t}/canales/{c}/mensajes/{m} {
+      allow read: if deCampana(t) && puedeLeerCanal(c);
+      allow create: if deCampana(t) && puedeEscribirCanal(c)
+        && request.resource.data.keys().hasOnly(['autorId', 'autorNombre', 'texto', 'creado'])
+        && autorEsElUsuario(request.resource.data) && textoValido(request.resource.data)
+        && request.resource.data.creado == request.time;
+      allow update, delete: if false;
+    }
+
+    // Mensajes segmentados por ubicación: los deposita la coordinación (nivel <= 3) en el buzón de cada integrante.
+    match /tenants/{t}/buzon/{uid}/mensajes/{m} {
+      allow read: if deCampana(t) && request.auth.uid == uid;
+      allow create: if deCampana(t) && nivel() <= 3 && uid.matches('^' + t + ':.+')
+        && request.resource.data.keys().hasOnly(['autorId', 'autorNombre', 'texto', 'creado'])
+        && autorEsElUsuario(request.resource.data) && textoValido(request.resource.data);
+      allow delete: if deCampana(t) && request.auth.uid == uid;
+      allow update: if false;
+    }
+
+    // Escrutinio en vivo del Día "E" (la fuente oficial sigue siendo Google Sheets).
+    match /tenants/{t}/escrutinio/{mesa} {
+      allow read: if deCampana(t) && (nivel() <= 3 || request.auth.token.d == true);
+      allow create, update: if deCampana(t) && request.auth.token.d == true
+        && request.resource.data.testigo == request.auth.uid
+        && request.resource.data.votos is map && request.resource.data.votos.size() <= 60
+        && request.resource.data.votosUrna is int && request.resource.data.votosUrna >= 0 && request.resource.data.votosUrna <= 5000
+        && request.resource.data.corporacion is string && request.resource.data.corporacion.size() <= 20
+        && request.resource.data.simulacro is bool
+        && mesa == request.resource.data.corporacion + '#' + request.resource.data.puesto + '#' + request.resource.data.mesa;
+      allow delete: if deCampana(t) && nivel() <= 2;
+    }
+
+    // Todo lo demás: denegado.
+    match /{documento=**} {
+      allow read, write: if false;
+    }
+  }
+}

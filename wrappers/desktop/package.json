@@ -1,0 +1,48 @@
+{
+  "name": "campana-escritorio",
+  "productName": "Campaña",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Envoltorio de escritorio (Windows/Mac) de la PWA, con actualizaciones automáticas desde GitHub Releases.",
+  "main": "main.js",
+  "author": "Proveedor",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis --publish never",
+    "dist:mac": "electron-builder --mac dmg --publish never",
+    "publicar:win": "electron-builder --win nsis --publish always"
+  },
+  "dependencies": {
+    "electron-updater": "^6.6.2"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "co.campana.escritorio",
+    "productName": "Campaña",
+    "files": ["main.js", "preload.js", "config.json", "offline.html"],
+    "directories": { "output": "salida" },
+    "win": {
+      "target": ["nsis"],
+      "icon": "icono.png",
+      "artifactName": "Campana-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Campaña",
+      "language": "3082"
+    },
+    "mac": {
+      "target": ["dmg"],
+      "icon": "icono.png",
+      "category": "public.app-category.productivity",
+      "artifactName": "Campana-${version}.${ext}"
+    },
+    "publish": [{ "provider": "github", "releaseType": "release" }]
+  }
+}

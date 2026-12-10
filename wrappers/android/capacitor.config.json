@@ -1,0 +1,13 @@
+{
+  "appId": "co.campana.app",
+  "appName": "Campaña",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

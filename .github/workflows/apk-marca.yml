@@ -1,0 +1,102 @@
+# APK con marca de un candidato (opcional): nombre, ícono y color propios, y el
+# código de campaña ya incluido (el usuario no tiene que escribirlo).
+# Es el MISMO código de la app única: solo cambia la configuración de compilación.
+# Ejecutar desde Actions > "APK con marca" > Run workflow.
+name: APK con marca
+on:
+  workflow_dispatch:
+    inputs:
+      codigo:
+        description: 'Código de acceso de la campaña (6 caracteres)'
+        required: true
+      tenant:
+        description: 'tenantId de la campaña (hoja maestra)'
+        required: true
+      nombre:
+        description: 'Nombre visible de la app (p.ej. "María Concejo")'
+        required: true
+      sufijo:
+        description: 'Sufijo del identificador Android (solo letras minúsculas, p.ej. mariaconcejo)'
+        required: true
+      color:
+        description: 'Color primario (#RRGGBB)'
+        required: true
+        default: '#0D47A1'
+      version:
+        description: 'Versión (X.Y.Z)'
+        required: true
+        default: '1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    # Las entradas se pasan como variables de entorno (nunca interpoladas en el script) para evitar inyección.
+    env:
+      IN_CODIGO: ${{ inputs.codigo }}
+      IN_TENANT: ${{ inputs.tenant }}
+      IN_NOMBRE: ${{ inputs.nombre }}
+      IN_SUFIJO: ${{ inputs.sufijo }}
+      IN_COLOR: ${{ inputs.color }}
+      IN_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - name: Validar entradas
+        run: |
+          [[ "$IN_SUFIJO" =~ ^[a-z][a-z0-9]{1,30}$ ]] || { echo "Sufijo inválido"; exit 1; }
+          [[ "$IN_COLOR" =~ ^#[0-9A-Fa-f]{6}$ ]] || { echo "Color inválido"; exit 1; }
+          [[ "$IN_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Versión inválida"; exit 1; }
+          [[ "$IN_CODIGO" =~ ^[A-Za-z0-9]{4,12}$ ]] || { echo "Código inválido"; exit 1; }
+          [[ "$IN_TENANT" =~ ^[a-z0-9-]{3,40}$ ]] || { echo "tenantId inválido"; exit 1; }
+      - run: npm ci
+      - run: node scripts/gen-iconos.mjs "$IN_COLOR" app/public/iconos
+      - run: npm run build
+        env:
+          APP_VERSION: ${{ inputs.version }}
+          VITE_MASTER_URL: ${{ vars.MASTER_URL }}
+          VITE_CODIGO_CAMPANA: ${{ inputs.codigo }}
+          VITE_TENANT: ${{ inputs.tenant }}
+      - name: Compilar APK
+        working-directory: wrappers/android
+        run: |
+          cp -r ../../dist www
+          npm install
+          npx cap add android
+          node preparar.mjs
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/campana.jks"
+          npx cap build android --androidreleasetype APK \
+            --keystorepath "$RUNNER_TEMP/campana.jks" --keystorepass "$ANDROID_KEYSTORE_PASSWORD" \
+            --keystorealias "$ANDROID_KEY_ALIAS" --keystorealiaspass "$ANDROID_KEY_PASSWORD"
+          rm -f "$RUNNER_TEMP/campana.jks"
+          mkdir -p ../../salida
+          cp "$(find android/app/build/outputs/apk/release -name '*.apk' | head -1)" "../../salida/${IN_SUFIJO}-${IN_VERSION}.apk"
+        env:
+          APP_VERSION: ${{ inputs.version }}
+          APP_ID: co.campana.${{ inputs.sufijo }}
+          APP_NOMBRE: ${{ inputs.nombre }}
+          ICONO: ../../app/public/iconos/icono-512.png
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: marca-${{ inputs.sufijo }}-v${{ inputs.version }}
+          name: APK ${{ inputs.nombre }} v${{ inputs.version }}
+          files: salida/*.apk
+          prerelease: true
+      - name: Registrar en la hoja maestra
+        if: ${{ vars.MASTER_URL != '' }}
+        run: |
+          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/marca-${IN_SUFIJO}-v${IN_VERSION}/${IN_SUFIJO}-${IN_VERSION}.apk"
+          CUERPO=$(jq -nc --arg k "$MASTER_API_KEY" --arg t "$IN_TENANT" --arg v "$IN_VERSION" --arg u "$URL" --arg c "$GITHUB_SHA" \
+            '{accion:"proveedor.registrarBuild",datos:{apiKey:$k,tenantId:$t,plataforma:"android",version:$v,url:$u,commit:$c,publicar:false}}')
+          curl -sSL -X POST -H 'Content-Type: text/plain' --data-binary "$CUERPO" "${{ vars.MASTER_URL }}" | grep -q '"ok":true'
+        env:
+          MASTER_API_KEY: ${{ secrets.MASTER_API_KEY }}

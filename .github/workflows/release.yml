@@ -1,0 +1,154 @@
+# Publicación: al crear una etiqueta vX.Y.Z se compila y publica TODO:
+#   1. PWA en GitHub Pages (iPhone, Mac y navegadores; base del envoltorio de escritorio)
+#   2. APK firmada para Android (misma firma + versionCode creciente => se instala encima)
+#   3. Instalador .exe para Windows con actualización automática (electron-updater)
+#   4. Registro de la compilación en la hoja maestra del proveedor (versión vigente)
+#
+# Secretos requeridos (Settings > Secrets and variables > Actions):
+#   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+#   MASTER_API_KEY (PROVEEDOR_API_KEY de la hoja maestra)
+# Variables: MASTER_URL (URL /exec del servidor central)
+name: Publicar versión
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: 24
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      pages_url: ${{ steps.v.outputs.pages_url }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+      - id: v
+        run: |
+          V="${GITHUB_REF_NAME#v}"; [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || V="$(node -p "require('./package.json').version")"
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          OWNER="${GITHUB_REPOSITORY%%/*}"; REPO="${GITHUB_REPOSITORY#*/}"
+          echo "pages_url=https://${OWNER,,}.github.io/${REPO}/" >> "$GITHUB_OUTPUT"
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+        env:
+          APP_VERSION: ${{ steps.v.outputs.version }}
+          VITE_MASTER_URL: ${{ vars.MASTER_URL }}
+      - uses: actions/upload-artifact@v5
+        with: { name: dist, path: dist }
+      - uses: actions/upload-pages-artifact@v4
+        with: { path: dist }
+
+  pages:
+    needs: web
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+  android:
+    needs: web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: '${{ env.NODE_VERSION }}' }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - uses: actions/download-artifact@v5
+        with: { name: dist, path: wrappers/android/www }
+      - name: Generar proyecto Android
+        working-directory: wrappers/android
+        run: |
+          npm install
+          npx cap add android
+          node preparar.mjs
+        env:
+          APP_VERSION: ${{ needs.web.outputs.version }}
+      - name: Compilar APK firmada
+        working-directory: wrappers/android
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/campana.jks"
+          npx cap build android --androidreleasetype APK \
+            --keystorepath "$RUNNER_TEMP/campana.jks" --keystorepass "$ANDROID_KEYSTORE_PASSWORD" \
+            --keystorealias "$ANDROID_KEY_ALIAS" --keystorealiaspass "$ANDROID_KEY_PASSWORD"
+          mkdir -p ../../salida
+          cp "$(find android/app/build/outputs/apk/release -name '*.apk' | head -1)" "../../salida/Campana-${{ needs.web.outputs.version }}.apk"
+          rm -f "$RUNNER_TEMP/campana.jks"
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      - uses: actions/upload-artifact@v5
+        with: { name: apk, path: salida/*.apk }
+
+  windows:
+    needs: web
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: '${{ env.NODE_VERSION }}' }
+      - name: Configurar versión y URL de la app
+        working-directory: wrappers/desktop
+        shell: bash
+        run: |
+          npm pkg set version="${{ needs.web.outputs.version }}"
+          node -e "const f='config.json';const c=require('./'+f);c.appUrl=process.env.APP_URL;require('fs').writeFileSync(f,JSON.stringify(c,null,2))"
+        env:
+          APP_URL: ${{ vars.APP_URL || needs.web.outputs.pages_url }}
+      - name: Compilar y publicar instalador (.exe + latest.yml para actualizaciones)
+        working-directory: wrappers/desktop
+        run: |
+          npm install
+          npx electron-builder --win nsis --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/upload-artifact@v5
+        with: { name: exe, path: wrappers/desktop/salida/*.exe }
+
+  publicar:
+    needs: [web, android, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with: { name: apk, path: salida }
+      - name: Adjuntar APK a la publicación de GitHub
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.web.outputs.version }}
+          files: salida/*.apk
+          generate_release_notes: true
+      - name: Registrar compilaciones en la hoja maestra
+        if: ${{ vars.MASTER_URL != '' }}
+        run: |
+          V="${{ needs.web.outputs.version }}"
+          BASE="https://github.com/${GITHUB_REPOSITORY}/releases/download/v${V}"
+          APK="Campana-${V}.apk"
+          SHA=$(sha256sum "salida/$APK" | cut -d' ' -f1)
+          CODE=$(echo "$V" | awk -F. '{print $1*1000000+$2*1000+$3}')
+          for CUERPO in \
+            "{\"accion\":\"proveedor.registrarBuild\",\"datos\":{\"apiKey\":\"$MASTER_API_KEY\",\"plataforma\":\"android\",\"version\":\"$V\",\"versionCode\":$CODE,\"url\":\"$BASE/$APK\",\"sha256\":\"$SHA\",\"commit\":\"$GITHUB_SHA\"}}" \
+            "{\"accion\":\"proveedor.registrarBuild\",\"datos\":{\"apiKey\":\"$MASTER_API_KEY\",\"plataforma\":\"windows\",\"version\":\"$V\",\"url\":\"$BASE/Campana-Setup-$V.exe\",\"commit\":\"$GITHUB_SHA\"}}"; do
+            curl -sSL -X POST -H 'Content-Type: text/plain' --data-binary "$CUERPO" "${{ vars.MASTER_URL }}" | tee /dev/stderr | grep -q '"ok":true'
+          done
+        env:
+          MASTER_API_KEY: ${{ secrets.MASTER_API_KEY }}

@@ -1,0 +1,37 @@
+{
+  "name": "plataforma-campanas",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Plataforma multicliente para gestión de campañas políticas (PWA + Google Apps Script + Sheets + Firebase).",
+  "type": "module",
+  "scripts": {
+    "gas": "node scripts/build-gas.mjs",
+    "dev": "npm run gas && vite",
+    "build": "npm run gas && vite build",
+    "preview": "vite preview",
+    "test": "npm run gas && node --test \"tests/core/*.test.mjs\" \"tests/backend/*.test.mjs\" && vitest run",
+    "test:backend": "npm run gas && node --test \"tests/core/*.test.mjs\" \"tests/backend/*.test.mjs\"",
+    "test:app": "vitest run",
+    "docs:modelo": "node scripts/gen-modelo-datos.mjs",
+    "iconos": "node scripts/gen-iconos.mjs",
+    "clasp:tenant": "npm run gas && cd backend-tenant && clasp push",
+    "clasp:master": "npm run gas && cd backend-master && clasp push",
+    "build:e2e": "VITE_MASTER_URL=http://localhost:5199/master npm run build",
+    "test:e2e": "node --test tests/e2e/app.e2e.mjs"
+  },
+  "dependencies": {
+    "@zxing/browser": "^0.2.1",
+    "@zxing/library": "^0.23.0",
+    "firebase": "^13.5.0",
+    "leaflet": "^1.9.4"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "^6.2.4",
+    "jsdom": "^28.0.0",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,35 @@
+# Integración continua: pruebas y compilación en cada push / pull request.
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - name: Verificar que Core.js / Db.js generados estén al día
+        run: git diff --exit-code backend-tenant/src/Core.js backend-master/src/Core.js backend-master/src/Db.js
+      - run: npm run build
+        env:
+          VITE_MASTER_URL: ${{ vars.MASTER_URL }}
+
+  reglas-firebase:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 25 }
+      - run: npm ci && npm i --no-save firebase-tools @firebase/rules-unit-testing
+      - run: npx firebase emulators:exec --config firebase/firebase.json --only firestore --project demo-campana "node --test tests/firebase/reglas.test.mjs"

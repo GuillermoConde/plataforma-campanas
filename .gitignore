@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.env
+.clasp.json
+wrappers/android/android/
+wrappers/android/www/
+wrappers/desktop/dist/
+wrappers/desktop/www/
+salida/
+firebase/.firebaserc
+*.jks
+*.jks.b64
+*-firebase-adminsdk-*.json

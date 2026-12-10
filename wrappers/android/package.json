@@ -1,0 +1,16 @@
+{
+  "name": "campana-android",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Envoltorio ligero Android (Capacitor) de la PWA. La carpeta android/ se genera en GitHub Actions.",
+  "scripts": {
+    "preparar": "node preparar.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/core": "^9.1.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.1.1"
+  }
+}
