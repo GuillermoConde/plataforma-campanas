@@ -81,7 +81,9 @@ export async function llamar(accion, datos = {}, opciones = {}) {
     const m = memoria.get(clave);
     if (m && Date.now() - m.fecha < VIGENCIA_MS) return m.promesa; // también comparte una consulta en curso
   }
-  const promesa = llamarServidor(accion, datos, opciones);
+  const promesa = (SOLO_LECTURA.test(accion) && estado.token && !opciones.clienteId && !opciones.solo && accion !== 'votantes.exportar')
+    ? encolarLectura(accion, datos, opciones)
+    : llamarServidor(accion, datos, opciones);
   if (clave) {
     memoria.set(clave, { fecha: Date.now(), promesa });
     promesa.catch(() => memoria.delete(clave));
@@ -90,6 +92,48 @@ export async function llamar(accion, datos = {}, opciones = {}) {
     if (!SOLO_LECTURA.test(accion)) promesa.then(() => { memoria.clear(); emitir('escritura', accion); }, () => {});
   }
   return promesa;
+}
+
+/* ---- Lote de lecturas: las consultas que salen juntas viajan en UNA petición (api.lote) ---- */
+let colaLecturas = [];
+let temporizadorLote = null;
+let loteNoDisponible = false; // servidor sin api.lote (código anterior): se envían sueltas
+
+function encolarLectura(accion, datos, opciones) {
+  if (loteNoDisponible) return llamarServidor(accion, datos, opciones);
+  return new Promise((resolver, rechazar) => {
+    colaLecturas.push({ accion, datos, opciones, resolver, rechazar });
+    if (!temporizadorLote) temporizadorLote = setTimeout(enviarLote, 30);
+  });
+}
+
+async function enviarLote() {
+  const items = colaLecturas.splice(0, 20);
+  temporizadorLote = colaLecturas.length ? setTimeout(enviarLote, 0) : null;
+  if (items.length === 1) {
+    const it = items[0];
+    return llamarServidor(it.accion, it.datos, it.opciones).then(it.resolver, it.rechazar);
+  }
+  let r;
+  try {
+    r = await llamarServidor('api.lote', { items: items.map((it) => ({ accion: it.accion, datos: it.datos })) }, { reintentos: 2 });
+  } catch (e) {
+    if (e.codigo === 'NO_ACCION') {
+      loteNoDisponible = true;
+      items.forEach((it) => llamarServidor(it.accion, it.datos, it.opciones).then(it.resolver, it.rechazar));
+      return;
+    }
+    items.forEach((it) => it.rechazar(e));
+    return;
+  }
+  items.forEach((it, i) => {
+    const x = r[i] || { ok: false, codigo: 'INTERNO', mensaje: 'Sin respuesta' };
+    if (x.ok) return it.resolver(x.datos);
+    if (x.reintentar) return llamarServidor(it.accion, it.datos, it.opciones).then(it.resolver, it.rechazar);
+    if (x.codigo === 'SESION') emitir('sesion-expirada');
+    if (x.codigo === 'LICENCIA') emitir('licencia', x.mensaje);
+    it.rechazar(new ErrorApi(x.codigo, x.mensaje, x.extra, false));
+  });
 }
 
 async function llamarServidor(accion, datos, opciones) {

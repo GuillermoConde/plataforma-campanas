@@ -44,3 +44,32 @@ describe('rapidez', () => {
     expect(await llamar('roles.listar')).toEqual([2]);
   });
 });
+
+describe('lote de lecturas', () => {
+  it('las lecturas simultáneas viajan en una sola petición', async () => {
+    const fetch = vi.fn((url, op) => {
+      const c = JSON.parse(op.body);
+      expect(c.accion).toBe('api.lote');
+      return ok(c.datos.items.map((it) => (it.accion === 'roles.listar' ? { ok: false, codigo: 'PERMISO', mensaje: 'sin permiso' } : { ok: true, datos: it.accion })));
+    });
+    vi.stubGlobal('fetch', fetch);
+    const [a, b, c] = await Promise.allSettled([llamar('equipo.listar'), llamar('tareas.listar'), llamar('roles.listar')]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(a.value).toBe('equipo.listar');
+    expect(b.value).toBe('tareas.listar');
+    expect(c.status).toBe('rejected');
+    expect(c.reason.codigo).toBe('PERMISO');
+  });
+
+  it('si el servidor aún no tiene api.lote, envía las consultas sueltas', async () => {
+    const fetch = vi.fn((url, op) => {
+      const c = JSON.parse(op.body);
+      if (c.accion === 'api.lote') return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: false, codigo: 'NO_ACCION', mensaje: 'Acción desconocida: api.lote' }) });
+      return ok(c.accion);
+    });
+    vi.stubGlobal('fetch', fetch);
+    const r = await Promise.all([llamar('eventos.listar'), llamar('contactos.listar')]);
+    expect(r).toEqual(['eventos.listar', 'contactos.listar']);
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+});

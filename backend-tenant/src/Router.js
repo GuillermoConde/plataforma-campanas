@@ -27,7 +27,7 @@ var Router = (function () {
     MODULOS_API.forEach(function (registrar) { registrar(api); });
   }
   var CAMPOS_PESADOS = ['foto', 'fotoBase64', 'firma', 'firmaBase64', 'logo', 'clave', 'claveActual', 'claveNueva', 'archivo', 'csv'];
-  var PERMITIDAS_CAMBIO_CLAVE = ['auth.cambiarClave', 'sesion.perfil', 'config.publica', 'sesion.aceptarPolitica'];
+  var PERMITIDAS_CAMBIO_CLAVE = ['auth.cambiarClave', 'sesion.perfil', 'config.publica', 'sesion.aceptarPolitica', 'api.lote'];
 
   function accion(nombre, def) {
     if (acciones[nombre]) throw new Error('Acción duplicada: ' + nombre);
@@ -144,6 +144,29 @@ var Idempotencia = (function () {
   }
   return { buscar: buscar, guardar: guardar };
 })();
+
+/* Lote de LECTURAS: la app junta las consultas que salen al mismo tiempo (inicio de una pantalla)
+ * en una sola ejecución. Una ejecución de Apps Script cuesta 2–4 s aunque haga poco: 10 consultas
+ * sueltas compiten entre sí; juntas comparten la sesión, la configuración y las hojas ya leídas. */
+MODULOS_API.push(function (R) {
+R.accion('api.lote', {
+  modulo: 'equipo', permiso: 'sesion',
+  handler: function (ctx, datos) {
+    var items = (datos.items || []).slice(0, 20);
+    return items.map(function (it) {
+      try {
+        var def = Router.definicion(it.accion);
+        if (!def) throw new ErrorApp('NO_ACCION', 'Acción desconocida: ' + it.accion);
+        if (def.escritura || it.accion === 'api.lote' || it.accion === 'sync.lote') throw new ErrorApp('NO_ACCION', 'Solo lecturas en un lote');
+        return { ok: true, datos: Router.ejecutar({ accion: it.accion, datos: it.datos, dispositivo: ctx.dispositivo }, ctx) };
+      } catch (e) {
+        var negocio = e && e.name === 'ErrorApp';
+        return { ok: false, codigo: negocio ? e.codigo : 'INTERNO', mensaje: negocio ? e.message : 'Error interno', extra: negocio ? e.extra : null, reintentar: !negocio || e.codigo === 'OCUPADO' };
+      }
+    });
+  }
+});
+});
 
 /* Lote de sincronización offline: varias operaciones en una sola petición
  * (reduce la concurrencia sobre Apps Script, que admite ~30 ejecuciones simultáneas). */

@@ -193,3 +193,19 @@ test('velocidad: la instalación crea el activador que deja lista la configuraci
   assert.equal(A.E.triggers.filter((t) => t === 'mantenerActivo').length, 1);
   A.E.contexto.mantenerActivo(); // fuera o dentro de horario, no falla
 });
+
+test('api.lote: varias lecturas en una ejecución, con permisos y auditoría por cada una; no admite escrituras', () => {
+  const antes = A.filas('Auditoria').length;
+  const r = A.ok(A.llamar('api.lote', { items: [
+    { accion: 'equipo.listar', datos: {} }, { accion: 'roles.listar', datos: {} },
+    { accion: 'votantes.listar', datos: {} }, { accion: 'equipo.crear', datos: { nombre: 'x' } }, { accion: 'no.existe', datos: {} }
+  ] }, A.token));
+  assert.equal(r.length, 5);
+  assert.ok(r[0].ok && Array.isArray(r[0].datos));
+  assert.ok(r[1].ok);
+  assert.ok(r[2].ok);
+  assert.equal(r[3].ok, false);
+  assert.equal(r[4].codigo, 'NO_ACCION');
+  assert.ok(A.filas('Auditoria').length > antes, 'la consulta de votantes dentro del lote queda auditada');
+  assert.equal(A.llamar('api.lote', { items: [] }, 'token-falso').codigo, 'SESION');
+});

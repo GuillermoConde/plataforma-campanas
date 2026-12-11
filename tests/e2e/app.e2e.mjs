@@ -94,6 +94,6 @@ test('flujo completo: acceso, registro offline con consentimiento y sincronizaci
 
   // Consulta (queda auditada)
   await pagina.goto(srv.base + '/#votantes');
-  await pagina.waitForSelector('text=Laura Gómez');
+  await pagina.waitForSelector('#contenido table >> text=Laura Gómez'); // la fila de la lista, no el aviso de sincronización
   assert.ok(tabla('Auditoria').some((a) => a.accion === 'votantes.listar'));
 });
