@@ -6,7 +6,7 @@
  *   (Apps Script admite ~30 ejecuciones simultáneas por cuenta).
  * - llamarConCache: si no hay red, devuelve la última respuesta guardada.
  */
-import { estado, emitir } from './estado.js';
+import { estado, emitir, guardar } from './estado.js';
 import { kvGet, kvSet } from './almacen.js';
 import { MASTER_URL } from './config.js';
 
@@ -25,6 +25,12 @@ export function esErrorDeRed(e) {
 
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** Últimos caracteres de la dirección del servidor: permiten saber a cuál se está llamando. */
+function finUrl(url) {
+  const m = String(url || '').match(/([A-Za-z0-9_-]{6})\/exec/);
+  return 'servidor …' + (m ? m[1] : '?');
+}
+
 export async function postJson(url, cuerpo, opciones = {}) {
   const reintentos = opciones.reintentos ?? 2;
   let ultimo;
@@ -38,9 +44,13 @@ export async function postJson(url, cuerpo, opciones = {}) {
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(cuerpo)
       });
-      if (!r.ok) throw new ErrorApi('RED', 'Error HTTP ' + r.status, null, true);
-      const json = await r.json();
       if (reloj) clearTimeout(reloj);
+      if (!r.ok) throw new ErrorApi('RED', 'Sin conexión con el servidor (error ' + r.status + ', ' + finUrl(url) + ')', null, true);
+      let json;
+      try { json = await r.json(); } catch (_) {
+        // Google devolvió una página de error en vez de datos (implementación vieja, permisos o falla del servidor).
+        throw new ErrorApi('RED', 'Sin conexión con el servidor (respuesta no válida de Google, ' + finUrl(url) + ')', null, true);
+      }
       if (!json.ok) {
         const e = new ErrorApi(json.codigo, json.mensaje, json.extra, json.reintentar);
         if (!e.reintentar) throw e;
@@ -50,7 +60,8 @@ export async function postJson(url, cuerpo, opciones = {}) {
       }
     } catch (e) {
       if (e instanceof ErrorApi && !e.reintentar) throw e;
-      ultimo = e instanceof ErrorApi ? e : new ErrorApi('RED', 'Sin conexión con el servidor', null, true);
+      const motivo = e && e.name === 'AbortError' ? 'tardó más de ' + Math.round((opciones.limiteMs ?? 25000) / 1000) + ' s' : 'sin red';
+      ultimo = e instanceof ErrorApi ? e : new ErrorApi('RED', 'Sin conexión con el servidor (' + motivo + ', ' + finUrl(url) + ')', null, true);
     }
     if (i < reintentos) await esperar((opciones.base ?? 800) * Math.pow(2, i) + Math.random() * 400);
   }
@@ -136,7 +147,35 @@ async function enviarLote() {
   });
 }
 
+let ultimaVerificacionUrl = 0;
+
+/**
+ * Si el servidor de la campaña no responde, pregunta al servidor central si su dirección cambió
+ * (nueva implementación) y la actualiza sola. Como mucho una vez por minuto.
+ */
+async function verificarDireccion() {
+  const c = estado.campana;
+  if (!c || !c.codigo || !MASTER_URL || Date.now() - ultimaVerificacionUrl < 60000) return false;
+  ultimaVerificacionUrl = Date.now();
+  try {
+    const n = await resolverCampana(c.codigo);
+    if (!n || !n.apiUrl || n.apiUrl === c.apiUrl) return false;
+    await guardar('campana', Object.assign({}, c, n, { codigo: c.codigo }));
+    olvidarLecturas();
+    return true;
+  } catch (_) { return false; }
+}
+
 async function llamarServidor(accion, datos, opciones) {
+  try {
+    return await llamarServidorUnaVez(accion, datos, opciones);
+  } catch (e) {
+    if (esErrorDeRed(e) && await verificarDireccion()) return llamarServidorUnaVez(accion, datos, opciones);
+    throw e;
+  }
+}
+
+async function llamarServidorUnaVez(accion, datos, opciones) {
   try {
     return await postJson(estado.campana.apiUrl, {
       accion, datos, token: estado.token, clienteId: opciones.clienteId, dispositivo: estado.dispositivo

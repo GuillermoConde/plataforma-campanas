@@ -73,3 +73,26 @@ describe('lote de lecturas', () => {
     expect(fetch).toHaveBeenCalledTimes(3);
   });
 });
+
+describe('dirección del servidor', () => {
+  it('si el servidor no responde, pide la dirección nueva al central y reintenta', async () => {
+    estado.campana = { apiUrl: 'https://script.google.com/macros/s/VIEJO1/exec', codigo: 'PYQ8F2' };
+    const f = vi.fn((url, op) => {
+      const c = JSON.parse(op.body);
+      if (c.accion === 'app.resolver') return ok({ apiUrl: 'https://script.google.com/macros/s/NUEVO1/exec', nombre: 'C' });
+      if (url.includes('VIEJO1')) return Promise.resolve({ ok: true, json: () => Promise.reject(new SyntaxError('html')) });
+      return ok({ token: 't' });
+    });
+    vi.stubGlobal('fetch', f);
+    const r = await llamar('auth.login', { identificador: 'a', clave: 'b' }, { reintentos: 0 });
+    expect(r).toEqual({ token: 't' });
+    expect(estado.campana.apiUrl).toContain('NUEVO1');
+    expect(estado.campana.codigo).toBe('PYQ8F2');
+  });
+
+  it('el aviso de error dice el motivo y a qué servidor se llamó', async () => {
+    estado.campana = { apiUrl: 'https://script.google.com/macros/s/ABCDEF/exec' };
+    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))));
+    await expect(llamar('auth.login', {}, { reintentos: 0 })).rejects.toThrow(/sin red, servidor …ABCDEF/);
+  });
+});
