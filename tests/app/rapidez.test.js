@@ -96,3 +96,13 @@ describe('dirección del servidor', () => {
     await expect(llamar('auth.login', {}, { reintentos: 0 })).rejects.toThrow(/sin red, servidor …ABCDEF/);
   });
 });
+
+describe('consultas lentas', () => {
+  it('si el servidor tarda demasiado no repite la consulta (no suma ejecuciones)', async () => {
+    estado.campana = { apiUrl: 'https://script.google.com/macros/s/LENTO1/exec', codigo: 'X' };
+    const f = vi.fn((url, op) => new Promise((_, rej) => op.signal.addEventListener('abort', () => rej(Object.assign(new Error('a'), { name: 'AbortError' })))));
+    vi.stubGlobal('fetch', f);
+    await expect(llamar('auth.login', {}, { reintentos: 2, limiteMs: 20 })).rejects.toThrow(/tardó más de/);
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+});
