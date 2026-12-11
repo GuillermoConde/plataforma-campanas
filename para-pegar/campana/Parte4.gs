@@ -583,6 +583,7 @@ function verEstadoDesdeMenu() {
 
 function restablecerAdminDesdeMenu() {
   var email = PropertiesService.getScriptProperties().getProperty('ADMIN_EMAIL');
+  if (!email) throw new Error('La campaña todavía no está instalada. Use primero "Campaña > 1. Instalar / actualizar estructura".');
   var u = Db.buscarPor('Usuarios', 'email', email)[0];
   if (!u) throw new Error('No existe el administrador ' + email);
   var cred = Auth.credencialesTemporales();
