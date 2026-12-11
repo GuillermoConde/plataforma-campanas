@@ -683,11 +683,14 @@ var Db = (function () {
   var _ss = null;
   var _memo = {};
   var _profundidadBloqueo = 0;
+  /** Tiempos de la ejecución actual (ms), para el registro de diagnóstico. */
+  var _t = { abrir: 0, leer: 0, bloqueo: 0, escribir: 0 };
+  function medir(clave, fn) { var t0 = Date.now(); try { return fn(); } finally { _t[clave] += Date.now() - t0; } }
 
   function libro() {
     if (_ss) return _ss;
     var id = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
-    _ss = id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet();
+    _ss = medir('abrir', function () { return id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet(); });
     if (!_ss) throw new ErrorApp('NO_INSTALADO', 'La instancia no está instalada. Ejecute instalar().');
     return _ss;
   }
@@ -716,7 +719,7 @@ var Db = (function () {
 
   function abrirLibro(id) {
     if (!id) return libro();
-    if (!_libros[id]) _libros[id] = SpreadsheetApp.openById(id);
+    if (!_libros[id]) _libros[id] = medir('abrir', function () { return SpreadsheetApp.openById(id); });
     return _libros[id];
   }
 
@@ -773,11 +776,12 @@ var Db = (function () {
       try { return fn(); } finally { _profundidadBloqueo--; }
     }
     var lock = LockService.getScriptLock();
-    if (!lock.tryLock(25000)) throw new ErrorApp('OCUPADO', 'El servidor está ocupado, se reintentará automáticamente.');
+    var obtuvo = medir('bloqueo', function () { return lock.tryLock(25000); });
+    if (!obtuvo) throw new ErrorApp('OCUPADO', 'El servidor está ocupado, se reintentará automáticamente.');
     _profundidadBloqueo = 1;
     try {
-      var r = fn();
-      SpreadsheetApp.flush();
+      var r = medir('escribir', fn);
+      medir('escribir', function () { SpreadsheetApp.flush(); });
       return r;
     } finally {
       _profundidadBloqueo = 0;
@@ -793,7 +797,7 @@ var Db = (function () {
       var h = hoja(nombre, libroId);
       var n = h.getLastRow();
       if (n < 2) return;
-      var vals = h.getRange(2, 1, n - 1, cols).getValues();
+      var vals = medir('leer', function () { return h.getRange(2, 1, n - 1, cols).getValues(); });
       for (var i = 0; i < vals.length; i++) {
         if (vals[i][0] === '' || vals[i][0] === null) continue;
         var o = aObjeto(nombre, vals[i]);
@@ -871,7 +875,7 @@ var Db = (function () {
         var h = hoja(nombre, libroId);
         var n = h.getLastRow();
         if (n < 2) return;
-        var vals = h.getRange(2, 1, n - 1, cols).getValues();
+        var vals = medir('leer', function () { return h.getRange(2, 1, n - 1, cols).getValues(); });
         var hubo = false;
         var nuevas = vals.map(function (fila) {
           if (fila[0] === '' || fila[0] === null) return fila;
@@ -1038,14 +1042,15 @@ var Db = (function () {
     if (hoja1 && ss.getSheets().length > 1) ss.deleteSheet(hoja1);
   }
 
-  function _reiniciar() { _ss = null; _memo = {}; _profundidadBloqueo = 0; _libros = {}; }
+  function _reiniciar() { _ss = null; _memo = {}; _profundidadBloqueo = 0; _libros = {}; _t = { abrir: 0, leer: 0, bloqueo: 0, escribir: 0 }; }
+  function _tiempos() { return _t; }
 
   return {
     libro: libro, hoja: hoja, todos: todos, insertar: insertar, insertarVarios: insertarVarios,
     buscarPor: buscarPor, obtener: obtener, actualizar: actualizar, guardar: guardar,
     eliminarFila: eliminarFila, nuevoId: nuevoId, ahora: ahora, publico: publico, crearTablas: crearTablas,
     conBloqueo: conBloqueo, invalidar: invalidar, reemplazarTodo: reemplazarTodo, crearParticion: crearParticion,
-    particiones: particiones, librosDe: librosDe, escribirEn: escribirEn, transformarTodo: transformarTodo, _reiniciar: _reiniciar
+    particiones: particiones, librosDe: librosDe, escribirEn: escribirEn, transformarTodo: transformarTodo, _reiniciar: _reiniciar, _tiempos: _tiempos
   };
 })();
 

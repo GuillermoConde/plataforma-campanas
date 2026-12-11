@@ -3,6 +3,7 @@ import { h, limpiar, formulario, errorAviso, aviso } from '../ui.js';
 import { llamar, resolverCampana } from '../api.js';
 import { estado } from '../estado.js';
 import { aplicarTema } from '../tema.js';
+import { pantallaDiagnostico } from './diagnostico.js';
 
 function marco(contenedor, ...hijos) {
   const marca = (estado.conf && estado.conf.marca) || (estado.campana && estado.campana.marca) || {};
@@ -46,7 +47,8 @@ export function pantallaLogin(contenedor, alIngresar, alCambiarCampana) {
   } }, f.el, boton);
   const nombre = (estado.conf && estado.conf.campana && estado.conf.campana.nombre) || (estado.campana && estado.campana.nombre);
   marco(contenedor, h('h1', null, nombre || 'Ingreso'), (estado.conf && estado.conf.marca && estado.conf.marca.eslogan) ? h('p', { class: 'eslogan' }, estado.conf.marca.eslogan) : null,
-    form, h('button', { class: 'enlace', onclick: alCambiarCampana }, 'Cambiar de campaña'));
+    form, h('button', { class: 'enlace', onclick: alCambiarCampana }, 'Cambiar de campaña'),
+    h('button', { class: 'enlace', onclick: () => pantallaDiagnostico(contenedor, () => pantallaLogin(contenedor, alIngresar, alCambiarCampana)) }, 'Probar conexión'));
 }
 
 /** Segundo paso del ingreso (Coordinador General y Gerencia): código de 6 dígitos enviado al correo. */

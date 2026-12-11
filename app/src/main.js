@@ -75,6 +75,10 @@ async function iniciar() {
     return pantallaCodigo(app, CODIGO_FIJO, async (campana) => { await guardar('campana', campana); iniciar(); });
   }
   aplicarTema(Object.assign({}, estado.campana.marca, estado.conf && estado.conf.marca));
+  if (location.hash === '#prueba') {
+    const { pantallaDiagnostico } = await import('./vistas/diagnostico.js');
+    return pantallaDiagnostico(app, () => { location.hash = ''; iniciar(); });
+  }
   pantallaEspera();
   // Arranque rápido: con sesión y datos guardados se muestra la app YA y se actualiza por detrás
   // (cada consulta a Apps Script tarda 1–10 s; antes la pantalla quedaba en "Cargando…").

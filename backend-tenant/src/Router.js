@@ -110,11 +110,14 @@ var Router = (function () {
 
   /** Punto de entrada HTTP: nunca lanza, siempre devuelve {ok, ...}. */
   function manejar(peticion) {
+    var t0 = Date.now();
     try {
       Db._reiniciar();
       Conf._reiniciar();
-      return { ok: true, datos: ejecutar(peticion), servidor: { version: APP.VERSION_API, hora: Db.ahora() } };
+      var datos = ejecutar(peticion);
+      return { ok: true, datos: datos, servidor: { version: APP.VERSION_API, hora: Db.ahora(), ms: registrarTiempo(peticion, t0, 'ok') } };
     } catch (e) {
+      registrarTiempo(peticion, t0, e && e.codigo || 'error');
       if (e && e.name === 'ErrorApp') return { ok: false, codigo: e.codigo, mensaje: e.message, extra: e.extra };
       console.error(e && e.stack || e);
       var msj = String(e && e.message || e);
@@ -123,6 +126,19 @@ var Router = (function () {
       }
       return { ok: false, codigo: 'INTERNO', mensaje: 'Error interno del servidor', reintentar: true };
     }
+  }
+
+  /** Una línea por consulta en Ejecuciones (clic en la fila): cuánto tardó cada parte. */
+  function registrarTiempo(peticion, t0, resultado) {
+    var ms = Date.now() - t0;
+    try {
+      var t = Db._tiempos();
+      var accionesLote = peticion && peticion.accion === 'api.lote' && peticion.datos && peticion.datos.items
+        ? '[' + peticion.datos.items.map(function (i) { return i.accion; }).join(',') + ']' : '';
+      console.log('TIEMPO ' + (peticion && peticion.accion) + accionesLote + ' ' + resultado + ' total=' + ms + 'ms abrirHoja=' + t.abrir +
+        'ms leer=' + t.leer + 'ms esperaBloqueo=' + t.bloqueo + 'ms escribir=' + t.escribir + 'ms');
+    } catch (e) { /* el registro nunca debe romper la respuesta */ }
+    return ms;
   }
 
   var api = { accion: accion };

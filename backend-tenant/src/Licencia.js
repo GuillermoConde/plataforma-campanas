@@ -143,9 +143,13 @@ MODULOS_API.push(function (R) {
 function mantenerActivo() {
   var hora = Number(Utilities.formatDate(new Date(), 'America/Bogota', 'H'));
   if (hora < 6 || hora >= 22) return;
+  var t0 = Date.now();
+  Db._reiniciar();
   Conf._reiniciar();
   CacheService.getScriptCache().remove('config');
   Conf.obtener();
+  var t = Db._tiempos();
+  console.log('TIEMPO mantenerActivo total=' + (Date.now() - t0) + 'ms abrirHoja=' + t.abrir + 'ms leer=' + t.leer + 'ms');
 }
 
 function asegurarActivadorActivo() {
