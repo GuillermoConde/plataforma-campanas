@@ -14,7 +14,13 @@ import { MODULOS, CORPORACIONES } from '../../../shared/core.js';
 export async function render(cont) {
   let conf;
   try { conf = await llamar('config.obtener', {}); } catch (e) { cont.append(h('p', { class: 'error' }, e.message)); return; }
-  const refrescar = async () => { const p = await llamar('config.publica', {}); await guardar('conf', p); aplicarTema(p.marca); };
+  const refrescar = async () => {
+    const p = await llamar('config.publica', {});
+    await guardar('conf', p);
+    estado.conf = p;
+    aplicarTema(p.marca);
+    actualizarLogoCabecera(p.marca && p.marca.logo);
+  };
   const accion = async (nombre, datos, mensaje) => {
     try { const r = await llamar(nombre, datos); aviso(mensaje || 'Guardado', 'ok'); await refrescar(); return r; } catch (e) { errorAviso(e); return null; }
   };
@@ -161,4 +167,20 @@ async function pintarMantenimiento(cont, conf, accion) {
         accion('mantenimiento.particionar', { municipio: municipio.value.trim() }, 'Municipio separado en su propio libro');
       } }, 'Separar municipio')))
   );
+}
+
+/** El logo de la cabecera se dibuja al entrar: al cambiarlo se actualiza sin recargar. */
+function actualizarLogoCabecera(logo) {
+  const cab = document.querySelector('.cabecera');
+  if (!cab) return;
+  let img = cab.querySelector('img.logo');
+  if (!logo) { if (img) img.remove(); return; }
+  if (!img) {
+    img = document.createElement('img');
+    img.className = 'logo';
+    img.alt = '';
+    const boton = cab.querySelector('.boton-menu');
+    if (boton) boton.after(img); else cab.prepend(img);
+  }
+  img.src = logo;
 }

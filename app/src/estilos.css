@@ -141,3 +141,6 @@ input[type=color] { padding: 0; height: 2.4rem; }
 .modal-cuerpo { max-height: 70vh; overflow: auto; }
 td.acciones { white-space: nowrap; }
 td.acciones button { padding: .3rem .6rem; font-size: .85rem; }
+.portada { display: flex; align-items: center; gap: 1rem; margin: .2rem 0 .8rem; }
+.portada-logo { max-height: 110px; max-width: 220px; object-fit: contain; }
+.portada-eslogan { font-size: 1.15rem; font-weight: 600; color: var(--primario); margin: 0; }

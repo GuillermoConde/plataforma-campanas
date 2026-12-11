@@ -7,6 +7,12 @@ import { ir } from '../rutas.js';
 
 export async function render(cont) {
   const p = estado.perfil;
+  const marca = (estado.conf && estado.conf.marca) || {};
+  if (marca.logo || marca.eslogan) {
+    cont.append(h('div', { class: 'portada' },
+      marca.logo ? h('img', { class: 'portada-logo', src: marca.logo, alt: 'Logo de la campaña' }) : null,
+      marca.eslogan ? h('p', { class: 'portada-eslogan' }, marca.eslogan) : null));
+  }
   cont.append(h('p', { class: 'saludo' }, 'Hola, ' + p.nombre.split(' ')[0] + '. ', h('span', { class: 'etiqueta' }, p.rolNombre)));
   const accesos = h('div', { class: 'accesos' });
   const agregar = (cond, texto, ruta) => { if (cond) accesos.append(h('button', { class: 'acceso-rapido', onclick: () => ir(ruta) }, texto)); };
