@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 560px; margin: 1rem auto; padding: 0 1rem; color: #222; }
+    label { display: block; margin-top: .8rem; font-weight: 600; }
+    input, select, textarea { width: 100%; padding: .6rem; font-size: 1rem; box-sizing: border-box; }
+    button { margin-top: 1rem; padding: .8rem 1.2rem; font-size: 1rem; background: <?= conf.marca.colorPrimario ?>; color: #fff; border: 0; border-radius: 6px; }
+    .nota { font-size: .85rem; color: #555; }
+  </style>
+</head>
+<body>
+  <h2>Derechos del titular de datos personales</h2>
+  <p class="nota">Responsable: <?= conf.campana.nombre ?>. Ley 1581 de 2012: puede conocer, actualizar, rectificar y suprimir sus datos, o revocar la autorización.
+  Las consultas se responden en máximo 10 días hábiles y los reclamos en 15 días hábiles.</p>
+  <form id="f">
+    <label>Tipo de solicitud
+      <select name="tipo" required>
+        <option value="consulta">Consultar qué datos tienen sobre mí</option>
+        <option value="actualizacion">Actualizar mis datos</option>
+        <option value="rectificacion">Rectificar datos incorrectos</option>
+        <option value="supresion">Suprimir (borrar) mis datos</option>
+        <option value="revocatoria">Revocar la autorización</option>
+      </select></label>
+    <label>Número de cédula <input name="documento" inputmode="numeric" required></label>
+    <label>Nombre completo <input name="nombre" required></label>
+    <label>Correo o celular para responderle <input name="contacto" required></label>
+    <label>Descripción <textarea name="descripcion" rows="4"></textarea></label>
+    <button type="submit">Radicar solicitud</button>
+  </form>
+  <p id="r"></p>
+  <script>
+    document.getElementById('f').addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var datos = {};
+      new FormData(ev.target).forEach(function (v, k) { datos[k] = v; });
+      document.getElementById('r').textContent = 'Enviando...';
+      google.script.run.withSuccessHandler(function (r) {
+        document.getElementById('r').textContent = r.ok
+          ? 'Solicitud radicada con número ' + r.datos.id + '. Fecha límite de respuesta: ' + r.datos.fechaLimite
+          : 'No fue posible radicar: ' + r.mensaje;
+      }).radicarSolicitudPublica(datos);
+    });
+  </script>
+</body>
+</html>
