@@ -56,7 +56,15 @@ async function iniciar() {
     aplicarTema(null);
     return pantallaCodigo(app, CODIGO_FIJO, async (campana) => { await guardar('campana', campana); iniciar(); });
   }
-  aplicarTema(estado.campana.marca);
+  aplicarTema(Object.assign({}, estado.campana.marca, estado.conf && estado.conf.marca));
+  // Arranque rápido: con sesión y datos guardados se muestra la app YA y se actualiza por detrás
+  // (cada consulta a Apps Script tarda 1–10 s; antes la pantalla quedaba en "Cargando…").
+  if (estado.token && estado.conf && estado.perfil && !estado.perfil.debeCambiarClave &&
+      estado.perfil.consentimientoVersion === (estado.conf.politica && estado.conf.politica.version)) {
+    montarShell();
+    actualizarPorDetras();
+    return;
+  }
   try { await refrescarConfiguracion(); } catch (e) { errorAviso(e); }
   if (!estado.token) {
     return pantallaLogin(app, async (r) => {
@@ -73,6 +81,25 @@ async function iniciar() {
     return pantallaPolitica(app, async () => { await refrescarPerfil(); iniciar(); });
   }
   montarShell();
+}
+
+/** Huella de lo que cambia el menú o exige otra pantalla: si cambia tras actualizar, se rearma la app. */
+function huellaSesion() {
+  const p = estado.perfil || {}, c = estado.conf || {};
+  return JSON.stringify([p.rol, p.permisos, p.alcance, p.puestoAsignado, p.debeCambiarClave, p.consentimientoVersion,
+    c.modulos, c.politica && c.politica.version, c.campana && c.campana.nombre, c.marca && c.marca.logo]);
+}
+
+async function actualizarPorDetras() {
+  const antes = huellaSesion();
+  try {
+    await Promise.all([refrescarConfiguracion(), refrescarPerfil()]);
+  } catch (e) {
+    if (e && e.codigo === 'SESION') return cerrarSesion(false);
+    if (!esErrorDeRed(e)) errorAviso(e);
+    return;
+  }
+  if (huellaSesion() !== antes) iniciar();
 }
 
 function montarShell() {

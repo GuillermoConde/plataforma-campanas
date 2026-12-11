@@ -30,13 +30,17 @@ export async function postJson(url, cuerpo, opciones = {}) {
   let ultimo;
   for (let i = 0; i <= reintentos; i++) {
     try {
+      // Sin respuesta en 45 s se trata como error de red (reintento), para no quedar esperando para siempre.
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const reloj = ctrl ? setTimeout(() => ctrl.abort(), opciones.limiteMs ?? 45000) : null;
       const r = await fetch(url, {
-        method: 'POST', redirect: 'follow',
+        method: 'POST', redirect: 'follow', signal: ctrl ? ctrl.signal : undefined,
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(cuerpo)
       });
       if (!r.ok) throw new ErrorApi('RED', 'Error HTTP ' + r.status, null, true);
       const json = await r.json();
+      if (reloj) clearTimeout(reloj);
       if (!json.ok) {
         const e = new ErrorApi(json.codigo, json.mensaje, json.extra, json.reintentar);
         if (!e.reintentar) throw e;
