@@ -1,8 +1,10 @@
 /** Catálogos usados en formularios (con respaldo offline). */
 import { llamarConCache } from './api.js';
-import { estado } from './estado.js';
+import { estado, bus } from './estado.js';
 
 const memoria = {};
+// Cualquier cambio guardado deja viejos los catálogos (zonas, puestos, equipo, roles).
+bus.addEventListener('escritura', () => { Object.keys(memoria).forEach((k) => delete memoria[k]); });
 
 export async function catalogo(accion, datos = {}) {
   const k = accion + JSON.stringify(datos);

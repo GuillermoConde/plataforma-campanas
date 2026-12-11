@@ -62,13 +62,13 @@ export async function postJson(url, cuerpo, opciones = {}) {
  * No incluye datos de votantes ni de titulares: esas consultas se auditan una por una (Ley 1581).
  */
 export const LECTURAS_REUTILIZABLES = new Set([
-  'config.obtener', 'config.publica', 'roles.listar', 'equipo.listar', 'tareas.listar', 'territorio.puestos',
+  'config.obtener', 'config.publica', 'roles.listar', 'territorio.zonas', 'equipo.listar', 'tareas.listar', 'territorio.puestos',
   'territorio.avance', 'eventos.listar', 'contactos.listar', 'donantes.listar', 'recaudacion.resumen', 'recaudacion.aportes',
   'gamificacion.ranking', 'gamificacion.miResumen', 'diae.config', 'diae.candidatos', 'diae.testigos', 'diae.misAsignaciones',
   'marketing.campanas', 'mantenimiento.estado', 'analisis.tablero', 'chat.canales', 'mapa.puntos'
 ]);
 const VIGENCIA_MS = 90000;
-const SOLO_LECTURA = /\.(listar|obtener|buscar\w*|perfil|resumen|consolidado|actas|ranking|exportar|verificar|datosTitular|previsualizar|puntos|bandeja|tablero|ubicaciones|compararPreconteo|candidatos|estado|config|canales|publica|testigos|misAsignaciones|miResumen|avance|puestos|aportes|campanas)$/;
+const SOLO_LECTURA = /\.(listar|obtener|buscar\w*|perfil|resumen|consolidado|actas|ranking|exportar|verificar|datosTitular|previsualizar|puntos|bandeja|tablero|ubicaciones|compararPreconteo|candidatos|estado|config|canales|publica|testigos|misAsignaciones|miResumen|avance|puestos|zonas|aportes|campanas|firebaseToken)$/;
 const memoria = new Map(); // clave -> { fecha, promesa }
 
 export function olvidarLecturas() { memoria.clear(); }
@@ -87,7 +87,7 @@ export async function llamar(accion, datos = {}, opciones = {}) {
     promesa.catch(() => memoria.delete(clave));
   } else {
     // Cualquier escritura deja viejas las lecturas guardadas.
-    if (!SOLO_LECTURA.test(accion)) promesa.then(() => memoria.clear(), () => {});
+    if (!SOLO_LECTURA.test(accion)) promesa.then(() => { memoria.clear(); emitir('escritura', accion); }, () => {});
   }
   return promesa;
 }

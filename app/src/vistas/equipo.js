@@ -1,7 +1,7 @@
 /** Equipo: integrantes según jerarquía, alta con clave temporal enviada por WhatsApp, roles y permisos. */
 import { h, limpiar, tarjeta, tabla, formulario, modal, aviso, errorAviso, fmt } from '../ui.js';
 import { llamar } from '../api.js';
-import { estado, puede } from '../estado.js';
+import { estado, puede, emitir } from '../estado.js';
 import { zonas as catZonas, opciones } from '../catalogos.js';
 import { MODULOS, ACCIONES, ALCANCES } from '../../../shared/core.js';
 
@@ -78,7 +78,7 @@ export async function render(cont) {
           return h('td', null, c);
         }))));
       if (await modal('Rol', h('div', null, f.el, h('div', { class: 'tabla-cont' }, matriz)), [{ texto: 'Cancelar', valor: null }, { texto: 'Guardar', valor: 'ok', antes: () => f.validar() }]) !== 'ok') return;
-      try { await llamar('roles.guardar', Object.assign(f.leer(), { permisos: [...sel] })); aviso('Rol guardado', 'ok'); location.reload(); } catch (e) { errorAviso(e); }
+      try { await llamar('roles.guardar', Object.assign(f.leer(), { permisos: [...sel] })); aviso('Rol guardado', 'ok'); emitir('recargar-vista'); } catch (e) { errorAviso(e); }
     };
     pintarRoles();
     cont.append(tarjeta('Roles, niveles y permisos', cuerpo));

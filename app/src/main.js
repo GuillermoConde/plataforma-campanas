@@ -169,6 +169,8 @@ function montarShell() {
     }
   };
   window.onhashchange = navegar;
+  // Tras guardar algo que cambia catálogos (zonas, roles…), la vista se vuelve a dibujar sin recargar la página.
+  bus.addEventListener('recargar-vista', () => navegar());
   navegar();
   iniciarSync();
   sincronizar().catch(() => {});

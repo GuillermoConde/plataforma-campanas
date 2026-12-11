@@ -1,25 +1,32 @@
 /** Gestión territorial: avance por zona, zonas, puestos de votación y tareas de los equipos. */
 import { h, limpiar, tarjeta, tabla, formulario, modal, aviso, errorAviso, fmt, barras } from '../ui.js';
 import { llamar } from '../api.js';
-import { puede } from '../estado.js';
+import { puede, emitir } from '../estado.js';
 import { zonas as catZonas, equipo as catEquipo, opciones, nombreDe } from '../catalogos.js';
 
 export async function render(cont) {
+  // Todas las consultas salen a la vez (antes iban una tras otra y la pantalla tardaba la suma).
+  const pAvance = llamar('territorio.avance', {});
+  const pTareas = llamar('tareas.listar', {});
+  const pPuestos = puede('territorio', 'admin') ? llamar('territorio.puestos', {}) : null;
+  [pAvance, pTareas, pPuestos].forEach((p) => p && p.catch(() => {}));
   const [zs, eq] = await Promise.all([catZonas(), catEquipo()]);
-  const avance = h('div'), tareas = h('div'), admin = h('div');
+  const avance = h('div', null, h('p', { class: 'cargando' }, 'Cargando…')), tareas = h('div', null, h('p', { class: 'cargando' }, 'Cargando…')), admin = h('div', null, h('p', { class: 'cargando' }, 'Cargando…'));
   cont.append(tarjeta('Avance por territorio', avance), tarjeta('Tareas', tareas));
   if (puede('territorio', 'admin')) cont.append(tarjeta('Zonas y puestos de votación', admin));
 
   try {
-    const a = await llamar('territorio.avance', {});
+    const a = await pAvance;
     limpiar(avance, barras(a.map((z) => ({ etiqueta: z.nombre + (z.meta ? ' (meta ' + fmt.numero(z.meta) + ')' : ''), valor: z.registrados }))),
       tabla([{ titulo: 'Zona', valor: (z) => z.nombre }, { titulo: 'Registrados', valor: (z) => fmt.numero(z.registrados) },
         { titulo: '% meta', valor: (z) => z.porcentaje === null ? '—' : z.porcentaje + '%' }, { titulo: 'Tareas aprobadas', valor: (z) => z.tareas.aprobadas + ' / ' + z.tareas.total }], a));
   } catch (e) { limpiar(avance, h('p', { class: 'error' }, e.message)); }
 
+  let primeraCarga = true;
   const cargarTareas = async () => {
     try {
-      const t = await llamar('tareas.listar', {});
+      const t = primeraCarga ? await pTareas : await llamar('tareas.listar', {});
+      primeraCarga = false;
       limpiar(tareas,
         puede('territorio', 'crear') ? h('button', { class: 'primario', onclick: nuevaTarea }, '+ Asignar tarea') : null,
         tabla([
@@ -49,8 +56,10 @@ export async function render(cont) {
   cargarTareas();
 
   if (puede('territorio', 'admin')) {
+    let primerosPuestos = pPuestos;
     const pintarAdmin = async () => {
-      const ps = await llamar('territorio.puestos', {});
+      const ps = primerosPuestos ? await primerosPuestos : await llamar('territorio.puestos', {});
+      primerosPuestos = null;
       limpiar(admin,
         h('div', { class: 'acciones' }, h('button', { onclick: () => editarZona({}) }, '+ Zona'), h('button', { onclick: () => editarPuesto({}) }, '+ Puesto'),
           h('label', { class: 'boton' }, '⬆ Importar puestos (CSV)', h('input', { type: 'file', accept: '.csv', class: 'oculto', onchange: importar }))),
@@ -69,7 +78,7 @@ export async function render(cont) {
       if (await modal('Zona', f.el, [{ texto: 'Cancelar', valor: null }, { texto: 'Guardar', valor: 'ok', antes: () => f.validar() }]) !== 'ok') return;
       const d = f.leer();
       try { d.poligono = d.poligono ? JSON.parse(d.poligono) : null; } catch (e) { return aviso('Polígono inválido', 'error'); }
-      try { await llamar('territorio.guardarZona', Object.assign({ id: z.id, creado: z.creado }, d)); aviso('Zona guardada', 'ok'); location.reload(); } catch (e) { errorAviso(e); }
+      try { await llamar('territorio.guardarZona', Object.assign({ id: z.id, creado: z.creado }, d)); aviso('Zona guardada', 'ok'); emitir('recargar-vista'); } catch (e) { errorAviso(e); }
     };
     const editarPuesto = async (p) => {
       const f = formulario([{ nombre: 'codigo', etiqueta: 'Código Registraduría', requerido: true }, { nombre: 'nombre', etiqueta: 'Nombre', requerido: true },

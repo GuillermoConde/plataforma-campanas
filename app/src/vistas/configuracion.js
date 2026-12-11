@@ -6,7 +6,7 @@
 import { montarImportador } from './importador.js';
 import { h, limpiar, tarjeta, tabla, formulario, modal, aviso, errorAviso } from '../ui.js';
 import { llamar } from '../api.js';
-import { estado, guardar } from '../estado.js';
+import { estado, guardar, emitir } from '../estado.js';
 import { aplicarTema } from '../tema.js';
 import { reducirLogo } from '../imagen.js';
 import { MODULOS, CORPORACIONES } from '../../../shared/core.js';
@@ -68,7 +68,7 @@ export async function render(cont) {
   const editarAfi = async (a) => {
     const f = formulario([{ nombre: 'codigo', etiqueta: 'Código', requerido: true }, { nombre: 'nombre', etiqueta: 'Nombre', requerido: true }, { nombre: 'color', etiqueta: 'Color', tipo: 'color', requerido: true },
       { nombre: 'esPropia', etiqueta: 'Es de nuestra campaña', tipo: 'checkbox' }, { nombre: 'orden', etiqueta: 'Orden', tipo: 'number' }], a);
-    if (await modal('Afiliación', f.el, [{ texto: 'Cancelar', valor: null }, { texto: 'Guardar', valor: 'ok', antes: () => f.validar() }]) === 'ok') { await accion('config.guardarAfiliacion', f.leer()); location.reload(); }
+    if (await modal('Afiliación', f.el, [{ texto: 'Cancelar', valor: null }, { texto: 'Guardar', valor: 'ok', antes: () => f.validar() }]) === 'ok') { await accion('config.guardarAfiliacion', f.leer()); emitir('recargar-vista'); }
   };
   cont.append(tarjeta('Afiliaciones y colores del mapa', tabla([{ titulo: 'Color', valor: (a) => h('span', { class: 'chip', style: { background: a.color } }, a.codigo) }, { titulo: 'Nombre', valor: (a) => a.nombre }], afis, editarAfi),
     h('button', { onclick: () => editarAfi({ color: '#888888' }) }, '+ Afiliación (otra candidatura)')));
