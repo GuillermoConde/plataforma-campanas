@@ -104,6 +104,7 @@ function instalarInstancia(op) {
   if (!existe) ScriptApp.newTrigger('tareaDiaria').timeBased().everyDays(1).atHour(6).create();
   var existeRespaldo = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'respaldoSemanal'; });
   if (!existeRespaldo) ScriptApp.newTrigger('respaldoSemanal').timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(3).create();
+  asegurarActivadorActivo();
 
   Auditoria.registrar({ id: 'sistema', email: Session.getEffectiveUser().getEmail(), rol: 'PROPIETARIO' }, 'instalacion', 'config', { tenantId: op.tenantId }, 0, 'Apps Script');
   return resultado;

@@ -732,7 +732,7 @@ var Conf = (function () {
     var conf = configPorDefecto();
     Db.todos('Config').forEach(function (f) { conf[f.clave] = mezclar(conf[f.clave], f.valor); });
     _memo = conf;
-    try { cache.put('config', JSON.stringify(conf), 120); } catch (e) { /* logo grande */ }
+    try { cache.put('config', JSON.stringify(conf), 900); } catch (e) { /* logo grande */ }
     return conf;
   }
 

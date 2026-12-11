@@ -57,8 +57,42 @@ export async function postJson(url, cuerpo, opciones = {}) {
   throw ultimo;
 }
 
+/**
+ * Lecturas que se pueden reutilizar unos segundos (volver a una pantalla es instantáneo).
+ * No incluye datos de votantes ni de titulares: esas consultas se auditan una por una (Ley 1581).
+ */
+export const LECTURAS_REUTILIZABLES = new Set([
+  'config.obtener', 'config.publica', 'roles.listar', 'equipo.listar', 'tareas.listar', 'territorio.puestos',
+  'territorio.avance', 'eventos.listar', 'contactos.listar', 'donantes.listar', 'recaudacion.resumen', 'recaudacion.aportes',
+  'gamificacion.ranking', 'gamificacion.miResumen', 'diae.config', 'diae.candidatos', 'diae.testigos', 'diae.misAsignaciones',
+  'marketing.campanas', 'mantenimiento.estado', 'analisis.tablero', 'chat.canales', 'mapa.puntos'
+]);
+const VIGENCIA_MS = 90000;
+const SOLO_LECTURA = /\.(listar|obtener|buscar\w*|perfil|resumen|consolidado|actas|ranking|exportar|verificar|datosTitular|previsualizar|puntos|bandeja|tablero|ubicaciones|compararPreconteo|candidatos|estado|config|canales|publica|testigos|misAsignaciones|miResumen|avance|puestos|aportes|campanas)$/;
+const memoria = new Map(); // clave -> { fecha, promesa }
+
+export function olvidarLecturas() { memoria.clear(); }
+
 export async function llamar(accion, datos = {}, opciones = {}) {
   if (!estado.campana || !estado.campana.apiUrl) throw new ErrorApi('SIN_CAMPANA', 'Seleccione una campaña');
+  const reutilizable = LECTURAS_REUTILIZABLES.has(accion) && !opciones.fresco;
+  const clave = reutilizable ? [estado.campana.apiUrl, estado.token || '', accion, JSON.stringify(datos)].join('|') : null;
+  if (clave) {
+    const m = memoria.get(clave);
+    if (m && Date.now() - m.fecha < VIGENCIA_MS) return m.promesa; // también comparte una consulta en curso
+  }
+  const promesa = llamarServidor(accion, datos, opciones);
+  if (clave) {
+    memoria.set(clave, { fecha: Date.now(), promesa });
+    promesa.catch(() => memoria.delete(clave));
+  } else {
+    // Cualquier escritura deja viejas las lecturas guardadas.
+    if (!SOLO_LECTURA.test(accion)) promesa.then(() => memoria.clear(), () => {});
+  }
+  return promesa;
+}
+
+async function llamarServidor(accion, datos, opciones) {
   try {
     return await postJson(estado.campana.apiUrl, {
       accion, datos, token: estado.token, clienteId: opciones.clienteId, dispositivo: estado.dispositivo

@@ -185,3 +185,11 @@ test('panel del proveedor: requiere API key, resume ventas, vencimientos y crea 
   for (let i = 0; i < 10; i++) ll('proveedor.panel', { apiKey: 'x' + i });
   assert.equal(ll('proveedor.panel', { apiKey: key }).codigo, 'BLOQUEADO');
 });
+
+test('velocidad: la instalación crea el activador que deja lista la configuración', () => {
+  assert.ok(A.E.triggers.includes('mantenerActivo'));
+  assert.equal(A.E.triggers.filter((t) => t === 'mantenerActivo').length, 1);
+  A.E.contexto.tareaDiaria(); // no duplica el activador
+  assert.equal(A.E.triggers.filter((t) => t === 'mantenerActivo').length, 1);
+  A.E.contexto.mantenerActivo(); // fuera o dentro de horario, no falla
+});

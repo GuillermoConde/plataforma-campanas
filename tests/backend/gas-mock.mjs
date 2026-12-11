@@ -220,7 +220,7 @@ export function crearEntorno(opciones = {}) {
     ScriptApp: {
       WeekDay: { SUNDAY: 'SUNDAY', MONDAY: 'MONDAY' },
       getProjectTriggers: () => triggers.map((t) => ({ getHandlerFunction: () => t })),
-      newTrigger: (fn) => { const b = { timeBased: () => b, everyDays: () => b, everyWeeks: () => b, onWeekDay: () => b, atHour: () => b, create: () => { triggers.push(fn); } }; return b; },
+      newTrigger: (fn) => { const b = { timeBased: () => b, everyDays: () => b, everyWeeks: () => b, everyMinutes: () => b, onWeekDay: () => b, atHour: () => b, create: () => { triggers.push(fn); } }; return b; },
       getService: () => ({ getUrl: () => entorno.urlServicio })
     },
     Session: { getEffectiveUser: () => ({ getEmail: () => 'propietario@gmail.com' }), getActiveUser: () => ({ getEmail: () => '' }) },

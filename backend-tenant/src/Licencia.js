@@ -61,6 +61,7 @@ var Licencia = (function () {
 /** Activador diario (creado por instalar()). */
 function tareaDiaria() {
   Db._reiniciar(); Conf._reiniciar();
+  try { asegurarActivadorActivo(); } catch (e0) { console.warn('Activador de velocidad: ' + e0.message); }
   try { Licencia.revisar(); } catch (e) { console.warn('No se pudo revisar la licencia: ' + e.message); }
   try { Analisis.reportarMetricasCentral(); } catch (e2) { console.warn('Métricas: ' + e2.message); }
   try { limpiarIdempotencia(); } catch (e3) { console.warn('Limpieza: ' + e3.message); }
@@ -132,3 +133,22 @@ MODULOS_API.push(function (R) {
     handler: function () { return Licencia.revisar(); }
   });
 });
+
+
+/**
+ * Velocidad: cada 10 minutos, de 6 a. m. a 10 p. m., deja lista en caché la configuración
+ * (la consulta más frecuente) y mantiene "despierto" el script. Usa ~100 ejecuciones cortas al día,
+ * muy por debajo del límite gratuito de 90 minutos diarios de activadores.
+ */
+function mantenerActivo() {
+  var hora = Number(Utilities.formatDate(new Date(), 'America/Bogota', 'H'));
+  if (hora < 6 || hora >= 22) return;
+  Conf._reiniciar();
+  CacheService.getScriptCache().remove('config');
+  Conf.obtener();
+}
+
+function asegurarActivadorActivo() {
+  var existe = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'mantenerActivo'; });
+  if (!existe) ScriptApp.newTrigger('mantenerActivo').timeBased().everyMinutes(10).create();
+}

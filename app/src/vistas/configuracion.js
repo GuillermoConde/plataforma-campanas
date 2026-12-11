@@ -22,7 +22,7 @@ export async function render(cont) {
     actualizarLogoCabecera(p.marca && p.marca.logo);
   };
   const accion = async (nombre, datos, mensaje) => {
-    try { const r = await llamar(nombre, datos); aviso(mensaje || 'Guardado', 'ok'); await refrescar(); return r; } catch (e) { errorAviso(e); return null; }
+    try { const r = await llamar(nombre, datos); aviso(mensaje || 'Guardado', 'ok'); refrescar().catch(() => {}); return r; } catch (e) { errorAviso(e); return null; }
   };
 
   // Módulos

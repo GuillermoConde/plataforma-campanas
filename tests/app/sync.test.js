@@ -6,7 +6,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { estado } from '../../app/src/estado.js';
 import { encolar, sincronizar, armarLotes, esperaReintento, reintentar } from '../../app/src/sync.js';
 import { colaListar, kvGet, borrarTodo } from '../../app/src/almacen.js';
-import { postJson, llamarConCache, ErrorApi } from '../../app/src/api.js';
+import { postJson, llamarConCache, ErrorApi, olvidarLecturas } from '../../app/src/api.js';
 
 function respuesta(json) { return Promise.resolve({ ok: true, json: () => Promise.resolve(json) }); }
 
@@ -91,6 +91,7 @@ describe('cliente de API', () => {
   it('llamarConCache devuelve la última respuesta cuando no hay red', async () => {
     vi.stubGlobal('fetch', vi.fn(() => respuesta({ ok: true, datos: { puestos: 3 } })));
     expect((await llamarConCache('territorio.puestos')).desdeCache).toBe(false);
+    olvidarLecturas(); // pasó la vigencia de la memoria corta
     vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new TypeError('offline'))));
     const r = await llamarConCache('territorio.puestos');
     expect(r.desdeCache).toBe(true);
