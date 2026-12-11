@@ -17,14 +17,14 @@ async function medir(nombre, fn) {
 
 const conLimite = (url, op) => {
   const c = new AbortController();
-  setTimeout(() => c.abort(), 90000);
+  setTimeout(() => c.abort(), 45000);
   return fetch(url, Object.assign({ signal: c.signal, redirect: 'follow' }, op)).then((r) => r.json());
 };
 
 export async function pantallaDiagnostico(contenedor, alVolver) {
   const url = estado.campana && estado.campana.apiUrl;
   const tabla = h('tbody');
-  const estadoTxt = h('p', null, 'Probando… no cierre esta pantalla (puede tardar hasta 2 minutos).');
+  const estadoTxt = h('p', null, 'Probando… no cierre esta pantalla (puede tardar hasta 2 minutos; mantenga abierta solo esta pestaña de la app).');
   limpiar(contenedor, h('div', { class: 'acceso' },
     h('h1', null, 'Prueba de conexión'),
     h('p', null, 'Servidor: …' + String(url || '').slice(-14)),
@@ -34,9 +34,7 @@ export async function pantallaDiagnostico(contenedor, alVolver) {
   if (!url) { estadoTxt.textContent = 'No hay campaña seleccionada.'; return; }
   const pruebas = [
     ['1. Google, sin abrir la hoja', () => conLimite(url + '?accion=salud')],
-    ['2. Google, sin abrir la hoja', () => conLimite(url + '?accion=salud')],
-    ['3. Abriendo la hoja', () => conLimite(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ accion: 'config.publica', datos: {} }) })],
-    ['4. Abriendo la hoja', () => conLimite(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ accion: 'config.publica', datos: {} }) })]
+    ['2. Configuración', () => conLimite(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ accion: 'config.publica', datos: {} }) })],
   ];
   for (const [nombre, fn] of pruebas) {
     const r = await medir(nombre, fn);
