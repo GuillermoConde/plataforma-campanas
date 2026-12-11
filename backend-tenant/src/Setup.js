@@ -34,8 +34,8 @@ function instalarDesdeMenu() {
   var opciones = {
     adminEmail: pedir('Correo del Coordinador General (administrador principal)', props.getProperty('ADMIN_EMAIL')),
     nombreCampana: pedir('Nombre de la campaña', ''),
-    tenantId: pedir('Código de campaña entregado por el proveedor', props.getProperty('TENANT_ID')),
-    tenantSecreto: pedir('Secreto de instalación entregado por el proveedor', props.getProperty('TENANT_SECRETO') ? '••••' : ''),
+    tenantId: pedir('TENANT_ID entregado por el proveedor (ejemplo: carlos-perez-ab12)', props.getProperty('TENANT_ID')),
+    tenantSecreto: pedir('TENANT_SECRETO entregado por el proveedor (se muestra una sola vez al crear la campaña)', props.getProperty('TENANT_SECRETO') ? '••••' : ''),
     masterUrl: pedir('URL del servidor central del proveedor', props.getProperty('MASTER_URL'))
   };
   if (opciones.tenantSecreto === '••••') opciones.tenantSecreto = props.getProperty('TENANT_SECRETO');
