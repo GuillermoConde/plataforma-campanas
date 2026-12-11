@@ -98,11 +98,26 @@ describe('dirección del servidor', () => {
 });
 
 describe('consultas lentas', () => {
-  it('si el servidor tarda demasiado no repite la consulta (no suma ejecuciones)', async () => {
+  it('si Google deja colgada una consulta, la repite 2 veces y luego avisa', async () => {
     estado.campana = { apiUrl: 'https://script.google.com/macros/s/LENTO1/exec', codigo: 'X' };
     const f = vi.fn((url, op) => new Promise((_, rej) => op.signal.addEventListener('abort', () => rej(Object.assign(new Error('a'), { name: 'AbortError' })))));
     vi.stubGlobal('fetch', f);
-    await expect(llamar('auth.login', {}, { reintentos: 2, limiteMs: 20 })).rejects.toThrow(/tardó más de/);
-    expect(f).toHaveBeenCalledTimes(1);
+    await expect(llamar('auth.login', {}, { reintentos: 0, limiteMs: 20 })).rejects.toThrow(/tardó más de/);
+    expect(f).toHaveBeenCalledTimes(3);
+  });
+
+  it('una escritura repetida lleva el mismo clienteId (el servidor no la duplica)', async () => {
+    estado.campana = { apiUrl: 'https://script.google.com/macros/s/LENTO2/exec', codigo: 'X' };
+    let n = 0;
+    const ids = [];
+    vi.stubGlobal('fetch', vi.fn((url, op) => {
+      ids.push(JSON.parse(op.body).clienteId);
+      if (++n === 1) return new Promise((_, rej) => op.signal.addEventListener('abort', () => rej(Object.assign(new Error('a'), { name: 'AbortError' }))));
+      return ok({ id: 'z1' });
+    }));
+    await llamar('territorio.guardarZona', { nombre: 'Norte' }, { limiteMs: 20 });
+    expect(ids.length).toBe(2);
+    expect(ids[0]).toBeTruthy();
+    expect(ids[0]).toBe(ids[1]);
   });
 });

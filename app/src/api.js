@@ -33,10 +33,12 @@ function finUrl(url) {
 
 /** Apps Script a veces tarda 30–40 s en una consulta (arranque en frío o hoja ocupada): se espera hasta 60 s. */
 const LIMITE_MS = (opciones) => opciones.limiteMs ?? 60000;
+/** Consultas de la app: se corta a los 15 s y se repite (una ejecución normal tarda 2–6 s). */
+const LIMITE_APP_MS = 15000;
 
 export async function postJson(url, cuerpo, opciones = {}) {
   const reintentos = opciones.reintentos ?? 2;
-  let ultimo;
+  let ultimo, tiempos = 0;
   for (let i = 0; i <= reintentos; i++) {
     try {
       // Sin respuesta en 60 s se corta la espera (sin reintentar), para no quedar esperando para siempre.
@@ -64,8 +66,9 @@ export async function postJson(url, cuerpo, opciones = {}) {
     } catch (e) {
       if (e instanceof ErrorApi && !e.reintentar) throw e;
       if (e && e.name === 'AbortError') {
-        // El servidor recibió la consulta y la sigue procesando: repetirla solo suma otra ejecución
-        // que compite con la primera (y las hojas se ponen más lentas). No se reintenta.
+        // Google a veces deja colgada una consulta que nunca llega a ejecutarse ("Fallida, 0 s"):
+        // se repite enseguida, hasta 2 veces. Las escrituras llevan clienteId, así el servidor no las duplica.
+        if (opciones.reintentarTiempo && tiempos < 2) { tiempos++; i--; continue; }
         throw new ErrorApi('RED', 'El servidor tardó más de ' + Math.round(LIMITE_MS(opciones) / 1000) + ' s en responder (' + finUrl(url) + '). Intente de nuevo en un momento.', { tiempo: true }, true);
       }
       ultimo = e instanceof ErrorApi ? e : new ErrorApi('RED', 'Sin conexión con el servidor (sin red, ' + finUrl(url) + ')', null, true);
@@ -173,7 +176,14 @@ async function verificarDireccion() {
   } catch (_) { return false; }
 }
 
-async function llamarServidor(accion, datos, opciones) {
+function nuevoId() {
+  return (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : 'c' + Date.now() + Math.random().toString(36).slice(2);
+}
+
+async function llamarServidor(accion, datos, opciones = {}) {
+  opciones = Object.assign({ limiteMs: LIMITE_APP_MS, reintentarTiempo: true }, opciones);
+  // Escritura directa: un identificador fijo para todos los intentos (el servidor no la aplica dos veces).
+  if (!SOLO_LECTURA.test(accion) && !/^auth\./.test(accion) && !opciones.clienteId) opciones.clienteId = nuevoId();
   try {
     return await llamarServidorUnaVez(accion, datos, opciones);
   } catch (e) {
