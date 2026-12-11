@@ -997,6 +997,17 @@ var Conf = (function () {
 
 MODULOS_API.push(function (R) {
   R.accion('config.publica', { publica: true, handler: function () { return Conf.publica(); } });
+  // Diagnóstico de velocidad (pantalla "Probar conexión"): solo tiempos, ningún dato.
+  R.accion('diagnostico.tiempos', { publica: true, handler: function () {
+    var t = {}, t0 = Date.now(), m;
+    m = Date.now(); var ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID')); t.abrirHoja = Date.now() - m;
+    m = Date.now(); var hojas = ss.getSheets(); t.listarPestanas = Date.now() - m;
+    m = Date.now(); var filas = 0, mayor = 0; hojas.forEach(function (h) { var n = h.getLastRow(); filas += n; if (n > mayor) mayor = n; }); t.contarFilas = Date.now() - m;
+    m = Date.now(); var u = ss.getSheetByName('Usuarios'); var nu = u ? u.getLastRow() : 0; if (nu > 0) u.getRange(1, 1, nu, 10).getValues(); t.leerUsuarios = Date.now() - m;
+    m = Date.now(); var lock = LockService.getScriptLock(); var libre = lock.tryLock(5000); if (libre) lock.releaseLock(); t.bloqueo = Date.now() - m;
+    t.total = Date.now() - t0;
+    return { ms: t, bloqueoLibre: libre, pestanas: hojas.length, filasTotales: filas, filasMayorPestana: mayor };
+  } });
 
   R.accion('config.obtener', {
     modulo: 'config', permiso: 'admin',

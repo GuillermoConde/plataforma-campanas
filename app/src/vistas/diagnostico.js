@@ -44,5 +44,23 @@ export async function pantallaDiagnostico(contenedor, alVolver) {
       h('td', null, r.servidor != null ? (r.servidor / 1000).toFixed(1) + ' s' : '—'),
       h('td', null, r.error ? 'Error: ' + r.error : (r.ok ? 'Bien' : 'Respondió'))));
   }
+  // Detalle dentro del servidor (requiere el código de servidor actualizado).
+  try {
+    const r = await conLimite(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ accion: 'diagnostico.tiempos', datos: {} }) });
+    if (r && r.ok) {
+      const d = r.datos, ms = d.ms;
+      const fila = (a, b) => h('tr', null, h('td', null, a), h('td', { colspan: 3 }, b));
+      tabla.append(
+        fila('Abrir la hoja', (ms.abrirHoja / 1000).toFixed(1) + ' s'),
+        fila('Contar filas (' + d.pestanas + ' pestañas, ' + d.filasTotales + ' filas, mayor ' + d.filasMayorPestana + ')', (ms.contarFilas / 1000).toFixed(1) + ' s'),
+        fila('Leer usuarios', (ms.leerUsuarios / 1000).toFixed(1) + ' s'),
+        fila('Bloqueo de escritura', d.bloqueoLibre ? 'Libre (' + (ms.bloqueo / 1000).toFixed(1) + ' s)' : 'OCUPADO por otra ejecución'),
+        fila('Total dentro del servidor', (ms.total / 1000).toFixed(1) + ' s'));
+    } else {
+      tabla.append(h('tr', null, h('td', { colspan: 4 }, 'Detalle del servidor: ' + (r && r.mensaje || 'sin respuesta'))));
+    }
+  } catch (e) {
+    tabla.append(h('tr', null, h('td', { colspan: 4 }, 'Detalle del servidor: ' + (e.message || e))));
+  }
   estadoTxt.textContent = 'Listo. Tómele una foto a esta pantalla y envíela.';
 }
