@@ -30,9 +30,9 @@ export async function postJson(url, cuerpo, opciones = {}) {
   let ultimo;
   for (let i = 0; i <= reintentos; i++) {
     try {
-      // Sin respuesta en 45 s se trata como error de red (reintento), para no quedar esperando para siempre.
+      // Sin respuesta en 25 s se trata como error de red (reintento), para no quedar esperando para siempre.
       const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const reloj = ctrl ? setTimeout(() => ctrl.abort(), opciones.limiteMs ?? 45000) : null;
+      const reloj = ctrl ? setTimeout(() => ctrl.abort(), opciones.limiteMs ?? 25000) : null;
       const r = await fetch(url, {
         method: 'POST', redirect: 'follow', signal: ctrl ? ctrl.signal : undefined,
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -116,7 +116,7 @@ async function enviarLote() {
   }
   let r;
   try {
-    r = await llamarServidor('api.lote', { items: items.map((it) => ({ accion: it.accion, datos: it.datos })) }, { reintentos: 2 });
+    r = await llamarServidor('api.lote', { items: items.map((it) => ({ accion: it.accion, datos: it.datos })) }, { reintentos: 1 });
   } catch (e) {
     if (e.codigo === 'NO_ACCION') {
       loteNoDisponible = true;

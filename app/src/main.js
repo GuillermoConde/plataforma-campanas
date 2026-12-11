@@ -50,6 +50,24 @@ export async function cerrarSesion(borrarDatos) {
   iniciar();
 }
 
+/** Mientras se espera al servidor se muestra cuánto lleva y qué hacer, en vez de un "Cargando…" mudo. */
+let relojEspera = null;
+function pantallaEspera() {
+  clearInterval(relojEspera);
+  const inicio = Date.now();
+  const seg = h('span', null, '0');
+  const ayuda = h('p', { class: 'nota oculto' },
+    'El servidor de Google de la campaña está tardando más de lo normal. Revise su conexión a internet. ',
+    h('button', { onclick: () => location.reload() }, 'Reintentar'));
+  limpiar(app, h('div', { class: 'cargando-inicial' }, h('p', null, 'Conectando con el servidor de la campaña… ', seg, ' s'), ayuda));
+  relojEspera = setInterval(() => {
+    if (!seg.isConnected) return clearInterval(relojEspera);
+    const s = Math.round((Date.now() - inicio) / 1000);
+    seg.textContent = String(s);
+    if (s >= 15) ayuda.classList.remove('oculto');
+  }, 1000);
+}
+
 async function iniciar() {
   await cargarEstado();
   if (!estado.campana) {
@@ -57,6 +75,7 @@ async function iniciar() {
     return pantallaCodigo(app, CODIGO_FIJO, async (campana) => { await guardar('campana', campana); iniciar(); });
   }
   aplicarTema(Object.assign({}, estado.campana.marca, estado.conf && estado.conf.marca));
+  pantallaEspera();
   // Arranque rápido: con sesión y datos guardados se muestra la app YA y se actualiza por detrás
   // (cada consulta a Apps Script tarda 1–10 s; antes la pantalla quedaba en "Cargando…").
   if (estado.token && estado.conf && estado.perfil && !estado.perfil.debeCambiarClave &&
