@@ -154,13 +154,23 @@ function carpeta(clave) {
 }
 
 function registrarDespliegueDesdeMenu() {
-  var r = registrarDespliegue();
-  SpreadsheetApp.getUi().alert('Despliegue registrado', 'URL: ' + r.url + '\nCódigo de campaña para la app: ' + r.codigo, SpreadsheetApp.getUi().ButtonSet.OK);
+  var ui = SpreadsheetApp.getUi();
+  // ScriptApp.getService().getUrl() a veces devuelve la URL de prueba (no sirve a usuarios anónimos):
+  // se pide la URL que muestra "Implementar > Gestionar implementaciones".
+  var r0 = ui.prompt('Dirección de la App web',
+    'Copie la URL de "Implementar > Gestionar implementaciones > Aplicación web" (termina en /exec) y péguela aquí:', ui.ButtonSet.OK_CANCEL);
+  if (r0.getSelectedButton() !== ui.Button.OK) return;
+  var r = registrarDespliegue(r0.getResponseText());
+  ui.alert('Despliegue registrado', 'URL: ' + r.url + '\nCódigo de campaña para la app: ' + r.codigo, ui.ButtonSet.OK);
 }
 
-function registrarDespliegue() {
-  var url = ScriptApp.getService().getUrl();
+function registrarDespliegue(urlManual) {
+  var url = String(urlManual || '').trim() || ScriptApp.getService().getUrl();
   if (!url) throw new Error('Primero implemente como App web (Implementar > Nueva implementación).');
+  if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)) {
+    throw new Error('La dirección debe empezar por https://script.google.com/macros/s/ y terminar en /exec');
+  }
+  PropertiesService.getScriptProperties().setProperty('WEBAPP_URL', url);
   var r = Central.llamar('instancia.registrarDespliegue', { apiUrl: url, versionApi: APP.VERSION_API });
   try { Licencia.revisar(); } catch (e) { console.warn(e.message); }
   return { url: url, codigo: r.codigoAcceso };
