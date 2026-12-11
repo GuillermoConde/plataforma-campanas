@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "gas": "node scripts/build-gas.mjs",
+    "para-pegar": "node scripts/build-gas.mjs && node scripts/para-pegar.mjs",
     "dev": "npm run gas && vite",
     "build": "npm run gas && vite build",
     "preview": "vite preview",
