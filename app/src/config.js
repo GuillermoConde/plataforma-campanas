@@ -4,8 +4,9 @@
  * workflow de GitHub Actions. Una misma compilación sirve a TODAS las campañas.
  */
 /* global __APP_VERSION__ */
+import { MASTER_URL_PREDETERMINADA } from './servidor-central.js';
 export const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.0-dev';
-export const MASTER_URL = (import.meta.env && import.meta.env.VITE_MASTER_URL) || '';
+export const MASTER_URL = (import.meta.env && import.meta.env.VITE_MASTER_URL) || MASTER_URL_PREDETERMINADA;
 /** Código de campaña fijo para compilaciones con marca de un candidato (APK personalizada). */
 export const CODIGO_FIJO = (import.meta.env && import.meta.env.VITE_CODIGO_CAMPANA) || '';
 /** tenantId de la compilación con marca (para buscar SUS actualizaciones, no las de la APK general). */
