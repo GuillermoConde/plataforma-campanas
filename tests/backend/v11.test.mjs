@@ -209,3 +209,22 @@ test('api.lote: varias lecturas en una ejecución, con permisos y auditoría por
   assert.ok(A.filas('Auditoria').length > antes, 'la consulta de votantes dentro del lote queda auditada');
   assert.equal(A.llamar('api.lote', { items: [] }, 'token-falso').codigo, 'SESION');
 });
+
+test('importar puestos: una sola escritura, crea zonas por nombre y no duplica al repetir', () => {
+  const filas = [
+    { codigo: '44-001-01-01', nombre: 'IE La Salle', direccion: 'Cll 14, centro', municipio: 'Florencia', lat: '1.61', lng: '-75.61', mesas: '22', zona: 'Florencia', zonaPadre: 'Caquetá' },
+    { codigo: '44-002-00-00', nombre: 'Cabecera', municipio: 'Albania', lat: '1.32', lng: '-75.87', mesas: '12', zona: 'Albania', zonaPadre: 'Caquetá' }
+  ];
+  const r = A.ok(A.llamar('territorio.importarPuestos', { filas }, A.token));
+  assert.equal(r.nuevos, 2);
+  assert.equal(r.zonasCreadas, 3);
+  const r2 = A.ok(A.llamar('territorio.importarPuestos', { filas }, A.token));
+  assert.equal(r2.actualizados, 2);
+  assert.equal(r2.zonasCreadas, 0);
+  const p = A.filas('Puestos').filter((x) => x.codigo === '44-001-01-01');
+  assert.equal(p.length, 1);
+  const flo = A.filas('Zonas').find((z) => z.nombre === 'Florencia');
+  assert.equal(p[0].zonaId, flo.id);
+  assert.equal(A.filas('Zonas').find((z) => z.id === flo.padreId).nombre, 'Caquetá');
+  assert.equal(A.llamar('territorio.importarPuestos', { filas: [{ codigo: '', nombre: 'x' }] }, A.token).codigo, 'VALIDACION');
+});

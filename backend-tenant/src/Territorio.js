@@ -38,10 +38,50 @@ var Territorio = (function () {
     return Db.guardar('Puestos', p);
   }
 
+  /** Importación masiva en UNA escritura (antes: una escritura por puesto, minutos para 150 puestos). */
   function importarPuestos(ctx, d) {
-    var n = 0;
-    (d.filas || []).slice(0, 3000).forEach(function (f) { guardarPuesto(ctx, f); n++; });
-    return { registros: n };
+    var filas = (d.filas || []).slice(0, 3000);
+    var existentes = {};
+    Db.todos('Puestos').forEach(function (p) { existentes[p.codigo] = p; });
+    var nuevos = [], cambios = {}, vistos = {};
+    // Zonas por nombre (columnas opcionales "zona" y "zonaPadre"): se crean solas si no existen.
+    var zonas = Db.todos('Zonas'), zonasNuevas = [];
+    var norm = function (x) { return String(x || '').trim().toUpperCase(); };
+    function zonaPorNombre(nombre, padreId, tipo, municipio) {
+      var z = zonas.filter(function (x) { return norm(x.nombre) === norm(nombre) && (x.padreId || '') === (padreId || ''); })[0];
+      if (z) return z.id;
+      z = { id: Db.nuevoId('zon'), nombre: String(nombre).trim(), tipo: tipo, padreId: padreId || '', municipio: municipio || '',
+        poligono: null, coordinadorId: '', metaVotantes: 0, activo: true, creado: Db.ahora() };
+      zonas.push(z); zonasNuevas.push(z);
+      return z.id;
+    }
+    filas.forEach(function (f, i) {
+      if (!f.zonaId && String(f.zona || '').trim()) {
+        var padre = String(f.zonaPadre || '').trim() ? zonaPorNombre(f.zonaPadre, '', f.zonaPadreTipo || 'departamento', '') : '';
+        f.zonaId = zonaPorNombre(f.zona, padre, f.zonaTipo || 'municipio', f.municipio);
+      }
+      var codigo = String(f.codigo || '').trim();
+      if (!codigo || !f.nombre) throw new ErrorApp('VALIDACION', 'Fila ' + (i + 2) + ': código y nombre obligatorios');
+      if (f.lat && !Core.coordenadaValida(f.lat, f.lng)) throw new ErrorApp('VALIDACION', 'Fila ' + (i + 2) + ': coordenadas inválidas');
+      if (vistos[codigo]) return;
+      vistos[codigo] = true;
+      var p = {
+        codigo: codigo, nombre: String(f.nombre).trim(), direccion: f.direccion || '', municipio: f.municipio || '',
+        zonaId: f.zonaId || '', lat: f.lat || '', lng: f.lng || '', mesas: Number(f.mesas || 0), activo: f.activo !== false && f.activo !== 'false'
+      };
+      if (existentes[codigo]) cambios[codigo] = p;
+      else { p.id = Db.nuevoId('pue'); nuevos.push(p); }
+    });
+    var actualizados = Object.keys(cambios).length;
+    if (actualizados) {
+      Db.transformarTodo('Puestos', function (o) {
+        var c = cambios[o.codigo];
+        return c ? Object.assign({}, o, c, { id: o.id, zonaId: c.zonaId || o.zonaId }) : null;
+      });
+    }
+    if (zonasNuevas.length) Db.insertarVarios('Zonas', zonasNuevas);
+    if (nuevos.length) Db.insertarVarios('Puestos', nuevos);
+    return { registros: nuevos.length + actualizados, nuevos: nuevos.length, actualizados: actualizados, zonasCreadas: zonasNuevas.length };
   }
 
   function listarPuestos() {

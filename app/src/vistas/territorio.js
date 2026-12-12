@@ -89,12 +89,32 @@ export async function render(cont) {
       try { await llamar('territorio.guardarPuesto', Object.assign({ id: p.id }, f.leer())); aviso('Puesto guardado', 'ok'); pintarAdmin(); } catch (e) { errorAviso(e); }
     };
     const importar = async (ev) => {
-      const texto = await ev.target.files[0].text();
-      const [cab, ...lineas] = texto.split(/\r?\n/).filter(Boolean);
-      const cols = cab.split(',').map((c) => c.trim());
-      const filas = lineas.map((l) => { const v = l.split(','); return Object.fromEntries(cols.map((c, i) => [c, (v[i] || '').trim()])); });
-      try { const r = await llamar('territorio.importarPuestos', { filas }); aviso(r.registros + ' puestos importados', 'ok'); pintarAdmin(); } catch (e) { errorAviso(e); }
+      const texto = (await ev.target.files[0].text()).replace(/^\uFEFF/, '');
+      const [cab, ...lineas] = texto.split(/\r?\n/).filter((l) => l.trim());
+      const sep = (cab.match(/;/g) || []).length > (cab.match(/,/g) || []).length ? ';' : ',';
+      const cols = partirCsv(cab, sep).map((c) => c.trim());
+      const filas = lineas.map((l) => { const v = partirCsv(l, sep); return Object.fromEntries(cols.map((c, i) => [c, (v[i] || '').trim()])); });
+      aviso('Importando ' + filas.length + ' puestos…', 'ok', 4000);
+      try {
+        const r = await llamar('territorio.importarPuestos', { filas }, { limiteMs: 120000, reintentarTiempo: false });
+        aviso(r.registros + ' puestos importados' + (r.zonasCreadas ? ' y ' + r.zonasCreadas + ' zonas creadas' : ''), 'ok'); emitir('recargar-vista');
+      } catch (e) { errorAviso(e); }
     };
     pintarAdmin().catch((e) => errorAviso(e));
   }
+}
+
+/** Parte una línea CSV respetando comillas ("calle 5, barrio" queda en un solo campo). */
+export function partirCsv(linea, sep = ',') {
+  const out = [];
+  let actual = '', comillas = false;
+  for (let i = 0; i < linea.length; i++) {
+    const c = linea[i];
+    if (comillas) {
+      if (c === '"' && linea[i + 1] === '"') { actual += '"'; i++; } else if (c === '"') comillas = false; else actual += c;
+    } else if (c === '"') comillas = true;
+    else if (c === sep) { out.push(actual); actual = ''; } else actual += c;
+  }
+  out.push(actual);
+  return out;
 }
