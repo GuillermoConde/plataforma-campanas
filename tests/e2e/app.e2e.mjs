@@ -71,6 +71,10 @@ test('flujo completo: acceso, registro offline con consentimiento y sincronizaci
   await pagina.waitForSelector('.errores li');
   assert.match(await pagina.textContent('.errores'), /Ley 1581/);
   await pagina.check('.consentimiento .check.obligatorio input');
+  // Ubicación: una sola búsqueda al tocar "Ubicar" (sin internet no llena la dirección, pero guarda el punto)
+  await pagina.click('button:has-text("Ubicar")');
+  await pagina.waitForSelector('.gps.ok');
+  assert.match(await pagina.textContent('.ubicacion-registro'), /Coordenadas: 4\.6097/);
   await pagina.click('text=Guardar registro');
   await pagina.waitForFunction(() => document.querySelector('.indicador-sync')?.textContent.includes('⏳'));
   assert.equal(tabla('Votantes').length, 0, 'aún no llega al servidor');

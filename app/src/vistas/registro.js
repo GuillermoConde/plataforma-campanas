@@ -12,7 +12,6 @@ import { h, formulario, aviso, errorAviso, limpiar, modal } from '../ui.js';
 import { estado, puede } from '../estado.js';
 import { encolar, sincronizar } from '../sync.js';
 import { llamar } from '../api.js';
-import { obtenerUbicacion } from '../geo.js';
 import { crearPanelFirma } from '../firma.js';
 import { puestos, zonas, afiliaciones, opciones } from '../catalogos.js';
 import { validarVotante, validarCedula, leerCedulaPDF417 } from '../../../shared/core.js';
@@ -76,14 +75,16 @@ export async function render(cont) {
     h('label', { class: 'check' }, chkComunic, h('span', null, pol.textoComunicaciones)),
     firma ? h('p', null, h('strong', null, 'Firma del titular *')) : null, firma ? firma.el : null);
 
-  // Ubicación en vivo: mapa con el punto, coordenadas y dirección aproximada.
-  const estadoGps = h('span', { class: 'gps' }, 'Obteniendo ubicación…');
+  // Ubicación: se busca UNA vez al tocar "Ubicar" (no queda encendida). Muestra el mapa con el punto
+  // y las coordenadas, y llena la dirección, el barrio y el municipio.
+  const estadoGps = h('span', { class: 'gps' }, 'Toque "Ubicar" estando en la casa de la persona.');
   const coordTxt = h('small', { class: 'nota' });
   const lienzo = h('div', { class: 'mapa-registro' });
-  let mapa = null, punto = null, circulo = null, vigia = null, ultimaDireccion = 0, direccionAuto = '';
+  const botonUbicar = h('button', { type: 'button', class: 'primario', onclick: () => ubicar() }, '📍 Ubicar');
+  let mapa = null, punto = null, circulo = null, direccionAuto = '', buscando = false;
   const pintarMapa = () => {
-    if (!ubicacion) return;
     const ll = [ubicacion.lat, ubicacion.lng];
+    lienzo.classList.remove('oculto');
     if (!mapa) {
       mapa = L.map(lienzo, { zoomControl: true, attributionControl: true }).setView(ll, 17);
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(mapa);
@@ -91,48 +92,48 @@ export async function render(cont) {
       punto = L.circleMarker(ll, { radius: 8, weight: 3, color: '#fff', fillColor: '#1a73e8', fillOpacity: 1 }).addTo(mapa);
     } else {
       punto.setLatLng(ll); circulo.setLatLng(ll).setRadius(ubicacion.precision);
-      mapa.setView(ll, mapa.getZoom() < 15 ? 17 : mapa.getZoom());
+      mapa.setView(ll, 17);
     }
     setTimeout(() => mapa && mapa.invalidateSize(), 50);
-    coordTxt.textContent = 'Coordenadas: ' + ubicacion.lat.toFixed(6) + ', ' + ubicacion.lng.toFixed(6);
+    coordTxt.textContent = 'Coordenadas: ' + ubicacion.lat.toFixed(6) + ', ' + ubicacion.lng.toFixed(6) + ' · precisión ±' + ubicacion.precision + ' m';
   };
   const llenarDireccion = async () => {
-    if (!ubicacion || !navigator.onLine || ubicacion.precision > 200 || Date.now() - ultimaDireccion < 10000) return;
-    ultimaDireccion = Date.now();
+    if (!navigator.onLine) { estadoGps.textContent += ' · Sin internet: escriba la dirección a mano.'; return; }
     const dir = await direccionDesdeCoordenadas(ubicacion.lat, ubicacion.lng);
-    if (!dir) return;
-    // Solo llena lo que está vacío o lo que la app misma había puesto antes (no pisa lo que escribió la persona)
-    const libre = (k, auto) => !f.entradas[k].value || f.entradas[k].value === auto;
-    if (dir.direccion && libre('direccion', direccionAuto)) { f.entradas.direccion.value = dir.direccion; direccionAuto = dir.direccion; }
+    if (!dir || !dir.direccion) { estadoGps.textContent += ' · No se encontró la dirección en el mapa: escríbala a mano.'; return; }
+    if (!f.entradas.direccion.value || f.entradas.direccion.value === direccionAuto) { f.entradas.direccion.value = dir.direccion; direccionAuto = dir.direccion; }
     if (dir.barrio && !f.entradas.barrio.value) f.entradas.barrio.value = dir.barrio;
     if (dir.municipio && !f.entradas.municipio.value) f.entradas.municipio.value = dir.municipio;
+    estadoGps.textContent += ' · Dirección llenada: revísela y agregue el número de la casa.';
   };
-  const alUbicar = (u) => {
-    if (!u) return;
-    if (ubicacion && u.precision > ubicacion.precision && Date.now() - new Date(ubicacion.fecha).getTime() < 20000) return; // conserva la mejor lectura reciente
-    ubicacion = u;
-    estadoGps.textContent = '📍 Ubicación en vivo (±' + u.precision + ' m)' + (u.precision > 200 ? ' · señal débil: salga a cielo abierto o use el celular' : '');
-    estadoGps.className = 'gps ok';
-    pintarMapa();
-    llenarDireccion();
-  };
-  const seguir = () => {
-    detener();
-    if (!('geolocation' in navigator)) { estadoGps.textContent = '⚠ Este equipo no tiene ubicación'; estadoGps.className = 'gps off'; return; }
-    vigia = navigator.geolocation.watchPosition(
-      (p) => alUbicar({ lat: p.coords.latitude, lng: p.coords.longitude, precision: Math.round(p.coords.accuracy), fecha: new Date(p.timestamp).toISOString() }),
-      () => { if (!ubicacion) { estadoGps.textContent = '⚠ Sin GPS: active la ubicación o registre sin ella'; estadoGps.className = 'gps off'; } },
-      { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
-  };
-  const detener = () => { if (vigia !== null) { navigator.geolocation.clearWatch(vigia); vigia = null; } };
-  const capturar = async () => {
-    estadoGps.textContent = 'Obteniendo ubicación…';
-    ubicacion = null; ultimaDireccion = 0;
-    const u = await obtenerUbicacion({ maximumAge: 0 });
-    if (u) alUbicar(u); else if (!('geolocation' in navigator)) { estadoGps.textContent = '⚠ Sin GPS: active la ubicación o registre sin ella'; estadoGps.className = 'gps off'; }
-    seguir();
-  };
-  capturar();
+  /** Mejor lectura en hasta 12 s (se detiene antes si la precisión ya es buena). */
+  const mejorUbicacion = () => new Promise((resolver) => {
+    if (!('geolocation' in navigator)) return resolver(null);
+    let mejor = null, fin = null;
+    const listo = () => { clearTimeout(fin); navigator.geolocation.clearWatch(id); resolver(mejor); };
+    const id = navigator.geolocation.watchPosition((p) => {
+      const u = { lat: p.coords.latitude, lng: p.coords.longitude, precision: Math.round(p.coords.accuracy), fecha: new Date(p.timestamp).toISOString() };
+      if (!mejor || u.precision < mejor.precision) mejor = u;
+      estadoGps.textContent = 'Buscando ubicación… ±' + mejor.precision + ' m';
+      if (mejor.precision <= 25) listo();
+    }, () => { if (!mejor) listo(); }, { enableHighAccuracy: true, maximumAge: 0, timeout: 12000 });
+    fin = setTimeout(listo, 12000);
+  });
+  async function ubicar() {
+    if (buscando) return;
+    buscando = true; botonUbicar.disabled = true;
+    estadoGps.textContent = 'Buscando ubicación… (hasta 12 segundos)'; estadoGps.className = 'gps';
+    try {
+      const u = await mejorUbicacion();
+      if (!u) { estadoGps.textContent = '⚠ No se pudo obtener la ubicación: active el GPS y dé permiso de ubicación.'; estadoGps.className = 'gps off'; return; }
+      ubicacion = u;
+      estadoGps.textContent = '📍 Ubicado (±' + u.precision + ' m)' + (u.precision > 100 ? ' · precisión baja: en el computador es aproximada, use el celular' : '');
+      estadoGps.className = 'gps ok';
+      pintarMapa();
+      await llenarDireccion();
+    } finally { buscando = false; botonUbicar.disabled = false; botonUbicar.textContent = '📍 Ubicar de nuevo'; }
+  }
+  lienzo.classList.add('oculto');
 
   // Verificación de cédula en línea (solo si hay red y permiso de consulta; queda auditada)
   const verificacion = h('small', { class: 'verificacion' });
@@ -158,19 +159,31 @@ export async function render(cont) {
     f.entradas.cedula.dispatchEvent(new Event('blur'));
     aviso('Datos leídos de la cédula: revíselos antes de guardar', 'ok', 5000);
   };
-  // Verificación del puesto: la Registraduría no tiene API pública gratuita; se abre su consulta oficial
+  // Puesto y mesa: la Registraduría NO tiene servicio para programas (su consulta tiene captcha y
+  // bloqueo de Cloudflare), así que se abre su consulta oficial en una ventana al lado, con la cédula
+  // ya copiada; al volver a la app, el cursor queda en "Puesto de votación".
   const urlRegistraduria = (estado.conf.registraduria && estado.conf.registraduria.urlConsulta) || 'https://www.registraduria.gov.co/';
   const verificarPuesto = async () => {
     const c = validarCedula(f.entradas.cedula.value);
     if (!c.ok) return aviso('Escriba primero una cédula válida', 'error');
-    try { await navigator.clipboard.writeText(c.valor); aviso('Cédula copiada: péguela en "Consulta tu lugar de votación"', 'info', 6000); } catch (e) { /* sin portapapeles */ }
-    window.open(urlRegistraduria, '_blank', 'noopener');
+    try { await navigator.clipboard.writeText(c.valor); } catch (e) { /* sin portapapeles */ }
+    aviso('Cédula ' + c.valor + ' copiada. Péguela en la consulta, mire el puesto y la mesa, y vuelva aquí.', 'info', 8000);
+    const ancho = Math.min(520, screen.availWidth), alto = Math.min(760, screen.availHeight);
+    const vent = window.open(urlRegistraduria, 'consultaRegistraduria', 'popup,width=' + ancho + ',height=' + alto + ',left=' + (screen.availWidth - ancho) + ',top=0');
+    if (vent) vent.focus();
     marcarVerificado = true;
+    const alVolver = () => {
+      window.removeEventListener('focus', alVolver);
+      f.entradas.puesto.focus();
+      f.entradas.puesto.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      aviso('Escoja el puesto y escriba la mesa que salió en la consulta.', 'info', 5000);
+    };
+    setTimeout(() => window.addEventListener('focus', alVolver), 500);
   };
   let marcarVerificado = false;
   f.entradas.cedula.parentElement.appendChild(h('div', { class: 'acciones' },
     h('button', { type: 'button', class: 'secundario', onclick: leerCedula }, '📷 Leer cédula con la cámara'),
-    h('button', { type: 'button', class: 'secundario', onclick: verificarPuesto }, '🔎 Consultar puesto en la Registraduría')));
+    h('button', { type: 'button', class: 'secundario', onclick: verificarPuesto }, '🔎 Consultar puesto y mesa')));
   f.entradas.puesto.addEventListener('change', () => {
     const p = ps.find((x) => x.codigo === f.entradas.puesto.value);
     if (p && p.zonaId) f.entradas.zonaId.value = p.zonaId;
@@ -182,11 +195,10 @@ export async function render(cont) {
   const resultado = h('div');
   cont.append(h('div', { class: 'registro' }, f.el,
     h('div', { class: 'ubicacion-registro' },
-      h('p', null, estadoGps, ' ', h('button', { type: 'button', class: 'secundario', onclick: capturar }, 'Volver a capturar')),
+      h('p', null, botonUbicar, ' ', estadoGps),
       lienzo, coordTxt),
     aviso1581, boton, resultado));
-  // Al salir de la pantalla se apaga el GPS (ahorra batería)
-  return () => { detener(); if (mapa) { mapa.remove(); mapa = null; } };
+  return () => { if (mapa) { mapa.remove(); mapa = null; } };
 
   async function guardarRegistro() {
     if (!f.validar()) return;
@@ -216,13 +228,13 @@ export async function render(cont) {
 
   function reiniciar() {
     ['cedula', 'nombres', 'apellidos', 'telefono', 'mesa', 'direccion', 'etiquetas', 'notas'].forEach((k) => { f.entradas[k].value = ''; });
-    direccionAuto = '';
+    direccionAuto = ''; ubicacion = null; coordTxt.textContent = ''; lienzo.classList.add('oculto');
+    botonUbicar.textContent = '📍 Ubicar'; estadoGps.textContent = 'Toque "Ubicar" estando en la casa de la persona.'; estadoGps.className = 'gps';
     Object.entries(ultimo).forEach(([k, v]) => { if (f.entradas[k]) f.entradas[k].value = v || ''; });
     chkAcepta.checked = chkSensible.checked = chkComunic.checked = false;
     afiSel.value = 'SIN_DATO'; pintarColor();
     if (firma) firma.limpiar();
     verificacion.textContent = ''; marcarVerificado = false;
-    capturar();
     f.entradas.cedula.focus();
   }
 }
