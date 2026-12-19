@@ -144,3 +144,8 @@ td.acciones button { padding: .3rem .6rem; font-size: .85rem; }
 .portada { display: flex; align-items: center; gap: 1rem; margin: .2rem 0 .8rem; }
 .portada-logo { max-height: 110px; max-width: 220px; object-fit: contain; }
 .portada-eslogan { font-size: 1.15rem; font-weight: 600; color: var(--primario); margin: 0; }
+
+/* Registro: mapa de la ubicación en vivo */
+.ubicacion-registro { margin: 0.5rem 0 1rem; }
+.mapa-registro { height: 220px; border-radius: 10px; overflow: hidden; border: 1px solid #d0d7de; margin: 0.4rem 0; }
+.mapa-registro:empty { display: none; }
