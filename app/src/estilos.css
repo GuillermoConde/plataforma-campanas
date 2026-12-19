@@ -146,6 +146,8 @@ td.acciones button { padding: .3rem .6rem; font-size: .85rem; }
 .portada-eslogan { font-size: 1.15rem; font-weight: 600; color: var(--primario); margin: 0; }
 
 /* Registro: mapa de la ubicación en vivo */
-.ubicacion-registro { margin: 0.5rem 0 1rem; }
+.ubicacion-registro { margin: 0.5rem 0 1rem; padding: 0.6rem; border: 1px solid #d0d7de; border-radius: 10px; background: #f8fafc; }
 .mapa-registro { height: 220px; border-radius: 10px; overflow: hidden; border: 1px solid #d0d7de; margin: 0.4rem 0; }
 .mapa-registro:empty { display: none; }
+.panel-consulta { margin: 0.5rem 0; padding: 0.6rem; border: 1px solid #d0d7de; border-radius: 10px; background: #f0f7ff; }
+.panel-consulta ol { margin: 0.4rem 0 0; padding-left: 1.2rem; }

@@ -11,3 +11,4 @@ firebase/.firebaserc
 *.jks
 *.jks.b64
 *-firebase-adminsdk-*.json
+app/public/ocr/

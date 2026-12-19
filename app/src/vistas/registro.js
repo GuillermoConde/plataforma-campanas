@@ -38,8 +38,7 @@ export async function render(cont) {
     { nombre: 'direccion', etiqueta: 'Dirección', requerido: true },
     { nombre: 'barrio', etiqueta: 'Barrio / vereda' },
     { nombre: 'municipio', etiqueta: 'Municipio', defecto: (estado.conf.campana && estado.conf.campana.municipio) || '' },
-    { nombre: 'etiquetas', etiqueta: 'Etiquetas', ayuda: 'Separadas por coma: jóvenes, deporte, comerciante…' },
-    { nombre: 'notas', etiqueta: 'Notas', tipo: 'textarea' }
+    { nombre: 'etiquetas', etiqueta: 'Etiquetas', ayuda: 'Separadas por coma: jóvenes, deporte, comerciante…' }
   ]);
 
   // Afiliación (color del mapa). Es dato sensible: elegir un color exige la autorización expresa.
@@ -75,13 +74,14 @@ export async function render(cont) {
     h('label', { class: 'check' }, chkComunic, h('span', null, pol.textoComunicaciones)),
     firma ? h('p', null, h('strong', null, 'Firma del titular *')) : null, firma ? firma.el : null);
 
-  // Ubicación: se busca UNA vez al tocar "Ubicar" (no queda encendida). Muestra el mapa con el punto
-  // y las coordenadas, y llena la dirección, el barrio y el municipio.
-  const estadoGps = h('span', { class: 'gps' }, 'Toque "Ubicar" estando en la casa de la persona.');
+  // Ubicación: se captura UNA vez al tocar "Capturar en vivo" (no queda encendida). Llena la dirección,
+  // el barrio y el municipio (que quedan justo debajo del botón) y muestra el mapa con las coordenadas.
+  const estadoGps = h('span', { class: 'gps' }, 'Toque "Capturar en vivo" estando en la casa de la persona.');
   const coordTxt = h('small', { class: 'nota' });
   const lienzo = h('div', { class: 'mapa-registro' });
-  const botonUbicar = h('button', { type: 'button', class: 'primario', onclick: () => ubicar() }, '📍 Ubicar');
-  let mapa = null, punto = null, circulo = null, direccionAuto = '', buscando = false;
+  const botonUbicar = h('button', { type: 'button', class: 'primario', onclick: () => ubicar() }, '📡 Capturar en vivo');
+  let mapa = null, punto = null, circulo = null, buscando = false;
+  const auto = { direccion: '', barrio: '', municipio: '' };
   const pintarMapa = () => {
     const ll = [ubicacion.lat, ubicacion.lng];
     lienzo.classList.remove('oculto');
@@ -101,9 +101,14 @@ export async function render(cont) {
     if (!navigator.onLine) { estadoGps.textContent += ' · Sin internet: escriba la dirección a mano.'; return; }
     const dir = await direccionDesdeCoordenadas(ubicacion.lat, ubicacion.lng);
     if (!dir || !dir.direccion) { estadoGps.textContent += ' · No se encontró la dirección en el mapa: escríbala a mano.'; return; }
-    if (!f.entradas.direccion.value || f.entradas.direccion.value === direccionAuto) { f.entradas.direccion.value = dir.direccion; direccionAuto = dir.direccion; }
-    if (dir.barrio && !f.entradas.barrio.value) f.entradas.barrio.value = dir.barrio;
-    if (dir.municipio && !f.entradas.municipio.value) f.entradas.municipio.value = dir.municipio;
+    // Se llena (o se reemplaza lo que llenó una captura anterior); lo que la persona escribió a mano se respeta.
+    const municipioDefecto = (estado.conf.campana && estado.conf.campana.municipio) || '';
+    for (const k of ['direccion', 'barrio', 'municipio']) {
+      const actual = f.entradas[k].value.trim();
+      if (dir[k] && (!actual || actual === auto[k] || (k === 'municipio' && actual === municipioDefecto))) {
+        f.entradas[k].value = dir[k]; auto[k] = dir[k];
+      }
+    }
     estadoGps.textContent += ' · Dirección llenada: revísela y agregue el número de la casa.';
   };
   /** Mejor lectura en hasta 12 s (se detiene antes si la precisión ya es buena). */
@@ -131,7 +136,7 @@ export async function render(cont) {
       estadoGps.className = 'gps ok';
       pintarMapa();
       await llenarDireccion();
-    } finally { buscando = false; botonUbicar.disabled = false; botonUbicar.textContent = '📍 Ubicar de nuevo'; }
+    } finally { buscando = false; botonUbicar.disabled = false; botonUbicar.textContent = '📡 Capturar de nuevo'; }
   }
   lienzo.classList.add('oculto');
 
@@ -147,43 +152,79 @@ export async function render(cont) {
   });
   f.entradas.cedula.parentElement.appendChild(verificacion);
 
-  // Lector de la cédula con la cámara (PDF417 del reverso de la cédula amarilla)
+  // Lector de la cédula: código de barras de la amarilla o zona de letras (MRZ) de la digital.
   const leerCedula = async () => {
-    const texto = await escanearCedula();
-    if (!texto) return;
-    const c = leerCedulaPDF417(texto);
-    if (!c) return aviso('No se reconoció el formato. Si es la cédula digital, digite los datos a mano.', 'error', 6000);
+    const leido = await escanearCedula();
+    if (!leido) return;
+    const c = typeof leido === 'object' ? leido : leerCedulaPDF417(leido);
+    if (!c || !c.cedula) return aviso('No se reconoció la cédula. Digite los datos a mano.', 'error', 6000);
     f.entradas.cedula.value = c.cedula;
-    f.entradas.nombres.value = c.nombres;
-    f.entradas.apellidos.value = c.apellidos;
+    if (c.nombres) f.entradas.nombres.value = c.nombres;
+    if (c.apellidos) f.entradas.apellidos.value = c.apellidos;
     f.entradas.cedula.dispatchEvent(new Event('blur'));
-    aviso('Datos leídos de la cédula: revíselos antes de guardar', 'ok', 5000);
+    aviso(c.tipo === 'digital'
+      ? 'Cédula digital leída. Revise que nombres y apellidos estén completos antes de guardar.'
+      : 'Datos leídos de la cédula: revíselos antes de guardar', 'ok', 7000);
+    f.entradas.nombres.scrollIntoView({ block: 'center', behavior: 'smooth' });
   };
-  // Puesto y mesa: la Registraduría NO tiene servicio para programas (su consulta tiene captcha y
-  // bloqueo de Cloudflare), así que se abre su consulta oficial en una ventana al lado, con la cédula
-  // ya copiada; al volver a la app, el cursor queda en "Puesto de votación".
-  const urlRegistraduria = (estado.conf.registraduria && estado.conf.registraduria.urlConsulta) || 'https://www.registraduria.gov.co/';
-  const verificarPuesto = async () => {
+  // Puesto y mesa: la Registraduría NO tiene servicio para programas (su página tiene captcha y bloqueo
+  // antirobots de Cloudflare, que además bloquea algunos computadores y redes). La vía más fácil es su
+  // chat oficial de WhatsApp (310 257 9432): se abre con la cédula ya escrita y responde puesto,
+  // dirección y mesa. Al volver a la app, el cursor queda en "Puesto de votación".
+  const conf = estado.conf.registraduria || {};
+  const urlRegistraduria = conf.urlConsulta || 'https://www.registraduria.gov.co/';
+  const whatsappRegistraduria = String(conf.whatsapp || '573102579432').replace(/\D/g, '');
+  const alVolverDeConsulta = () => {
+    const alVolver = () => {
+      window.removeEventListener('focus', alVolver);
+      document.removeEventListener('visibilitychange', alVisible);
+      f.entradas.puesto.focus();
+      f.entradas.puesto.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      aviso('Escoja el puesto y escriba la mesa que le respondieron.', 'info', 5000);
+    };
+    const alVisible = () => { if (document.visibilityState === 'visible') alVolver(); };
+    setTimeout(() => { window.addEventListener('focus', alVolver); document.addEventListener('visibilitychange', alVisible); }, 800);
+  };
+  const cedulaParaConsulta = async () => {
     const c = validarCedula(f.entradas.cedula.value);
-    if (!c.ok) return aviso('Escriba primero una cédula válida', 'error');
+    if (!c.ok) { aviso('Escriba primero una cédula válida', 'error'); f.entradas.cedula.focus(); return null; }
     try { await navigator.clipboard.writeText(c.valor); } catch (e) { /* sin portapapeles */ }
-    aviso('Cédula ' + c.valor + ' copiada. Péguela en la consulta, mire el puesto y la mesa, y vuelva aquí.', 'info', 8000);
+    marcarVerificado = true;
+    return c.valor;
+  };
+  const consultarWhatsapp = async () => {
+    const ced = await cedulaParaConsulta();
+    if (!ced) return;
+    window.open('https://wa.me/' + whatsappRegistraduria + '?text=' + encodeURIComponent(ced), '_blank', 'noopener');
+    alVolverDeConsulta();
+  };
+  const consultarPagina = async () => {
+    const ced = await cedulaParaConsulta();
+    if (!ced) return;
+    aviso('Cédula ' + ced + ' copiada: péguela en la consulta de la Registraduría.', 'info', 8000);
     const ancho = Math.min(520, screen.availWidth), alto = Math.min(760, screen.availHeight);
     const vent = window.open(urlRegistraduria, 'consultaRegistraduria', 'popup,width=' + ancho + ',height=' + alto + ',left=' + (screen.availWidth - ancho) + ',top=0');
     if (vent) vent.focus();
-    marcarVerificado = true;
-    const alVolver = () => {
-      window.removeEventListener('focus', alVolver);
-      f.entradas.puesto.focus();
-      f.entradas.puesto.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      aviso('Escoja el puesto y escriba la mesa que salió en la consulta.', 'info', 5000);
-    };
-    setTimeout(() => window.addEventListener('focus', alVolver), 500);
+    alVolverDeConsulta();
+  };
+  const panelConsulta = h('div', { class: 'panel-consulta oculto' },
+    h('p', null, h('strong', null, '¿Dónde vota esta persona? '),
+      'La Registraduría no deja que otros programas consulten por usted (tiene bloqueo antirobots), por eso se consulta en sus canales oficiales:'),
+    h('div', { class: 'acciones' },
+      h('button', { type: 'button', class: 'primario', onclick: consultarWhatsapp }, '💬 Consultar por WhatsApp (recomendado)'),
+      h('button', { type: 'button', class: 'secundario', onclick: consultarPagina }, '🌐 Página de la Registraduría')),
+    h('ol', { class: 'nota' },
+      h('li', null, 'WhatsApp: se abre el chat oficial de la Registraduría (310 257 9432) con la cédula ya escrita. Envíela y elija "Lugar de votación". Le responde puesto, dirección y mesa.'),
+      h('li', null, 'Si la página dice "Acceso bloqueado", es la Registraduría bloqueando ese computador o esa red (no es la app). Use WhatsApp o el celular con datos.'),
+      h('li', null, 'Al volver aquí, escoja el puesto en la lista y escriba la mesa.')));
+  const verificarPuesto = () => {
+    panelConsulta.classList.toggle('oculto');
+    if (!panelConsulta.classList.contains('oculto')) panelConsulta.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   };
   let marcarVerificado = false;
   f.entradas.cedula.parentElement.appendChild(h('div', { class: 'acciones' },
     h('button', { type: 'button', class: 'secundario', onclick: leerCedula }, '📷 Leer cédula con la cámara'),
-    h('button', { type: 'button', class: 'secundario', onclick: verificarPuesto }, '🔎 Consultar puesto y mesa')));
+    h('button', { type: 'button', class: 'secundario', onclick: verificarPuesto }, '🔎 Consultar puesto y mesa')), panelConsulta);
   f.entradas.puesto.addEventListener('change', () => {
     const p = ps.find((x) => x.codigo === f.entradas.puesto.value);
     if (p && p.zonaId) f.entradas.zonaId.value = p.zonaId;
@@ -193,11 +234,14 @@ export async function render(cont) {
 
   const boton = h('button', { class: 'primario grande', onclick: guardarRegistro }, 'Guardar registro');
   const resultado = h('div');
-  cont.append(h('div', { class: 'registro' }, f.el,
-    h('div', { class: 'ubicacion-registro' },
-      h('p', null, botonUbicar, ' ', estadoGps),
-      lienzo, coordTxt),
-    aviso1581, boton, resultado));
+  // Bloque de ubicación dentro del formulario: botón, y justo debajo dirección, barrio y municipio.
+  const campoDe = (k) => f.entradas[k].closest('label');
+  const bloqueUbicacion = h('div', { class: 'ubicacion-registro' },
+    h('h4', { class: 'form-titulo' }, 'Dirección de la persona'),
+    h('p', null, botonUbicar, ' ', estadoGps));
+  campoDe('direccion').before(bloqueUbicacion);
+  bloqueUbicacion.append(campoDe('direccion'), campoDe('barrio'), campoDe('municipio'), lienzo, coordTxt);
+  cont.append(h('div', { class: 'registro' }, f.el, aviso1581, boton, resultado));
   return () => { if (mapa) { mapa.remove(); mapa = null; } };
 
   async function guardarRegistro() {
@@ -227,10 +271,12 @@ export async function render(cont) {
   }
 
   function reiniciar() {
-    ['cedula', 'nombres', 'apellidos', 'telefono', 'mesa', 'direccion', 'etiquetas', 'notas'].forEach((k) => { f.entradas[k].value = ''; });
-    direccionAuto = ''; ubicacion = null; coordTxt.textContent = ''; lienzo.classList.add('oculto');
-    botonUbicar.textContent = '📍 Ubicar'; estadoGps.textContent = 'Toque "Ubicar" estando en la casa de la persona.'; estadoGps.className = 'gps';
+    ['cedula', 'nombres', 'apellidos', 'telefono', 'mesa', 'direccion', 'etiquetas'].forEach((k) => { f.entradas[k].value = ''; });
+    ubicacion = null; coordTxt.textContent = ''; lienzo.classList.add('oculto');
+    botonUbicar.textContent = '📡 Capturar en vivo'; estadoGps.textContent = 'Toque "Capturar en vivo" estando en la casa de la persona.'; estadoGps.className = 'gps';
     Object.entries(ultimo).forEach(([k, v]) => { if (f.entradas[k]) f.entradas[k].value = v || ''; });
+    // Barrio y municipio que quedan del registro anterior se pueden reemplazar con la próxima captura.
+    auto.direccion = ''; auto.barrio = f.entradas.barrio.value; auto.municipio = f.entradas.municipio.value;
     chkAcepta.checked = chkSensible.checked = chkComunic.checked = false;
     afiSel.value = 'SIN_DATO'; pintarColor();
     if (firma) firma.limpiar();

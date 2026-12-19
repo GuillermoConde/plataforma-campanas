@@ -4,7 +4,7 @@
  * - Genera asset-manifest.json para que el service worker precargue todo (offline).
  */
 import { defineConfig } from 'vite';
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, copyFileSync } from 'node:fs';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 
@@ -30,6 +30,31 @@ function manifiestoDeRecursos() {
   };
 }
 
+/**
+ * Lector de la cédula DIGITAL (OCR de la zona MRZ): copia el motor Tesseract y el idioma a app/public/ocr
+ * para servirlos desde la misma página (el modelo OCR-B viene de app/ocr-datos) (sin CDN, la política de seguridad no permite scripts de afuera).
+ */
+function archivosOcr() {
+  const origen = (r) => new URL('./node_modules/' + r, import.meta.url);
+  const destino = new URL('./app/public/ocr/', import.meta.url);
+  const archivos = {
+    'worker.min.js': 'tesseract.js/dist/worker.min.js',
+    'tesseract-core-lstm.wasm.js': 'tesseract.js-core/tesseract-core-lstm.wasm.js',
+    'tesseract-core-simd-lstm.wasm.js': 'tesseract.js-core/tesseract-core-simd-lstm.wasm.js',
+    'tesseract-core-relaxedsimd-lstm.wasm.js': 'tesseract.js-core/tesseract-core-relaxedsimd-lstm.wasm.js',
+    // Modelo OCR-B (la letra de la zona MRZ), de github.com/Shreeshrii/tessdata_ocrb, licencia Apache-2.0.
+    'ocrb_int.traineddata': '../app/ocr-datos/ocrb_int.traineddata'
+  };
+  const copiar = () => {
+    mkdirSync(destino, { recursive: true });
+    for (const [nombre, ruta] of Object.entries(archivos)) {
+      const o = origen(ruta);
+      if (existsSync(o) && !existsSync(new URL(nombre, destino))) copyFileSync(o, new URL(nombre, destino));
+    }
+  };
+  return { name: 'archivos-ocr', config: copiar };
+}
+
 export default defineConfig({
   root: 'app',
   base: './',
@@ -48,7 +73,7 @@ export default defineConfig({
       input: { main: new URL('./app/index.html', import.meta.url).pathname, proveedor: new URL('./app/proveedor.html', import.meta.url).pathname }
     }
   },
-  plugins: [manifiestoDeRecursos()],
+  plugins: [archivosOcr(), manifiestoDeRecursos()],
   server: { fs: { allow: ['..'] } },
   test: {
     root: '.',

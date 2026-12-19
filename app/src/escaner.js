@@ -4,11 +4,15 @@
  *    con "esfuerzo máximo", enfoque continuo y linterna si el celular la tiene.
  *  - Modo foto: se toma (o se escoge) una foto nítida del reverso y se decodifica probando
  *    varios tamaños y giros. Es lo más confiable en celulares sin lector nativo y en computadores.
- * Devuelve el texto crudo del código o null si la persona cancela.
+ *  - Cédula digital (la nueva, desde 2020): su QR va cifrado, así que se lee con OCR la zona de
+ *    letras y números del reverso (las 3 líneas con "<<<"). Todo en el celular, sin enviar la foto.
+ * Devuelve el texto crudo del código (cédula amarilla), un objeto { tipo: 'digital', cedula, … }
+ * (cédula digital) o null si la persona cancela.
  * Los datos se interpretan con leerCedulaPDF417 (shared/core.js) y SIEMPRE se muestran
  * para que la persona los revise antes de guardar.
  */
 import { h } from './ui.js';
+import { leerCedulaDigital } from './ocr.js';
 
 async function detectorNativo() {
   if (!('BarcodeDetector' in window)) return null;
@@ -73,9 +77,9 @@ export async function decodificarFoto(archivo) {
 export function escanearCedula() {
   return new Promise((resolver) => {
     const video = h('video', { playsinline: true, muted: true, autoplay: true, class: 'escaner-video' });
-    const estadoTxt = h('p', { class: 'nota' }, 'Enfoque el código de barras grande del REVERSO de la cédula amarilla. Que llene el recuadro, con buena luz y sin reflejos.');
+    const estadoTxt = h('p', { class: 'nota' }, 'Cédula AMARILLA: enfoque el código de barras grande del reverso. Cédula DIGITAL (la nueva): toque "📸 Tomar foto del reverso" y fotografíe la parte de atrás, donde están las 3 líneas con <<<.');
     const entradaFoto = h('input', { type: 'file', accept: 'image/*', capture: 'environment', class: 'oculto' });
-    const botonFoto = h('button', { type: 'button', class: 'primario', onclick: () => entradaFoto.click() }, '📸 Tomar foto del código');
+    const botonFoto = h('button', { type: 'button', class: 'primario', onclick: () => entradaFoto.click() }, '📸 Tomar foto del reverso');
     const botonLuz = h('button', { type: 'button', class: 'secundario oculto' }, '🔦 Linterna');
     const fondo = h('div', { class: 'modal-fondo', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Leer cédula' });
     let terminado = false, stream = null, controles = null, temporizador = null, ayuda = null, luz = false;
@@ -96,10 +100,14 @@ export function escanearCedula() {
       try {
         const texto = await decodificarFoto(archivo);
         if (texto) return cerrar(texto);
-        estadoTxt.textContent = 'No se pudo leer el código en esa foto. Tómela de nuevo más cerca, que el código se vea nítido y ocupe casi toda la foto, sin reflejos.';
+        if (terminado) return;
+        estadoTxt.textContent = 'Leyendo la cédula digital…';
+        const digital = await leerCedulaDigital(archivo, (m) => { if (!terminado) estadoTxt.textContent = m; });
+        if (digital && digital.cedula) return cerrar(digital);
+        estadoTxt.textContent = 'No se pudo leer esa foto. Tómela de nuevo: la cédula derecha, cerca (que ocupe casi toda la foto), con buena luz y sin reflejos ni dedos encima de las líneas con <<<.';
         estadoTxt.className = 'error';
       } catch (e) {
-        estadoTxt.textContent = 'No se pudo abrir la foto: ' + (e && e.message ? e.message : e); estadoTxt.className = 'error';
+        estadoTxt.textContent = 'No se pudo leer la foto: ' + (e && e.message ? e.message : e); estadoTxt.className = 'error';
       } finally { botonFoto.disabled = false; entradaFoto.value = ''; }
     });
     fondo.append(h('div', { class: 'modal' }, h('h3', null, 'Leer cédula'), video, estadoTxt,
@@ -150,11 +158,11 @@ export function escanearCedula() {
         }
         ayuda = setTimeout(() => {
           if (terminado) return;
-          estadoTxt.textContent = '¿No lee? Toque "📸 Tomar foto del código": una foto nítida se lee mejor que el video.';
+          estadoTxt.textContent = '¿No lee? Toque "📸 Tomar foto del reverso": una foto nítida se lee mejor que el video, y es la única forma de leer la cédula digital.';
         }, 10000);
       } catch (e) {
         video.classList.add('oculto');
-        estadoTxt.textContent = 'No se pudo abrir la cámara en vivo (' + (e && e.message ? e.message : e) + '). Use "📸 Tomar foto del código".';
+        estadoTxt.textContent = 'No se pudo abrir la cámara en vivo (' + (e && e.message ? e.message : e) + '). Use "📸 Tomar foto del reverso".';
         estadoTxt.className = 'error';
       }
     })();

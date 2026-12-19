@@ -59,6 +59,22 @@ test('flujo completo: acceso, registro offline con consentimiento y sincronizaci
   // Registro SIN CONEXIÓN
   await pagina.goto(srv.base + '/#registrar');
   await pagina.waitForSelector('#f_cedula');
+  // Lector de la cédula DIGITAL: foto del reverso con la zona MRZ (datos inventados) -> OCR en el navegador.
+  const foto = await pagina.evaluate(() => {
+    const lineas = ['ICCOL1234567897<<<<<<<<<<<<<<<', '9001158M3501151COL1098765432<4', 'PRUEBA<GOMEZ<<LAURA<<<<<<<<<<<'];
+    const c = document.createElement('canvas'); c.width = 1400; c.height = 900;
+    const x = c.getContext('2d'); x.fillStyle = '#eef2f0'; x.fillRect(0, 0, c.width, c.height);
+    x.fillStyle = '#9ab'; x.fillRect(80, 80, 500, 300);
+    x.fillStyle = '#111'; x.font = '44px "Courier New", monospace';
+    lineas.forEach((l, i) => x.fillText(l, 140, 600 + i * 70));
+    return c.toDataURL('image/png').split(',')[1];
+  });
+  await pagina.click('button:has-text("Leer cédula")');
+  await pagina.setInputFiles('.modal input[type=file]', { name: 'reverso.png', mimeType: 'image/png', buffer: Buffer.from(foto, 'base64') });
+  await pagina.waitForFunction(() => document.querySelector('#f_cedula').value === '1098765432', null, { timeout: 90000 });
+  assert.equal(await pagina.inputValue('#f_apellidos'), 'PRUEBA GOMEZ');
+  assert.equal(await pagina.inputValue('#f_nombres'), 'LAURA');
+
   await pagina.context().setOffline(true);
   await pagina.fill('#f_cedula', '1.098.765.432');
   await pagina.fill('#f_nombres', 'Laura');
@@ -71,8 +87,8 @@ test('flujo completo: acceso, registro offline con consentimiento y sincronizaci
   await pagina.waitForSelector('.errores li');
   assert.match(await pagina.textContent('.errores'), /Ley 1581/);
   await pagina.check('.consentimiento .check.obligatorio input');
-  // Ubicación: una sola búsqueda al tocar "Ubicar" (sin internet no llena la dirección, pero guarda el punto)
-  await pagina.click('button:has-text("Ubicar")');
+  // Ubicación: una sola captura al tocar "Capturar en vivo" (sin internet no llena la dirección, pero guarda el punto)
+  await pagina.click('button:has-text("Capturar en vivo")');
   await pagina.waitForSelector('.gps.ok');
   assert.match(await pagina.textContent('.ubicacion-registro'), /Coordenadas: 4\.6097/);
   await pagina.click('text=Guardar registro');
